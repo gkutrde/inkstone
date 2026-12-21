@@ -1,6 +1,6 @@
 # Inkstone 更新日志
 
-## 未发布 — 恢复与导出硬化
+## 0.1.9 — 2026-12-22
 
 - **双境主题**：真实应用新增「青花 / 墨玉」双主题（`src/daynight.css`）。青花为默认日间态：瓷白浮页、钴蓝强调、宋体阅读面与冷蓝桌面；墨玉为唯一夜间态：墨绿纸面、玉色微光、暖金细节。顶栏一键日 / 夜切换并持久化，旧暖色设置自动迁移到青花；欢迎页、工具栏、大纲、设置、源码模式和 HTML 导出同步换装。
 - **应用图标**：主标识切换为评审定稿的「青花瓷盘」——钴蓝圈口、瓷白釉面与八瓣青莲。同步更新应用内顶栏 / favicon 标记，并经 Tauri 图标生成器重建 Windows ICO、PNG、安装器、MSIX 与 macOS / iOS / Android 图标资产；系统任务栏只保留这一枚主标；NSIS 的 `uninstallerIcon` 同步显式指向同一枚青花图标，安装器、主程序与卸载器不再残留默认或旧图标。
@@ -12,7 +12,7 @@
 - **Mermaid**：新增懒加载 Mermaid 11 运行时与 ProseMirror 预览层，支持中英文 SVG 文字标签、错误就地提示、主题重渲染和源码原样保留；HTML 导出为清洗后的 SVG，DOCX 导出经 Canvas 本地光栅化为 PNG。
 - **公式与图片导出**：HTML 用 KaTeX 输出自包含 MathML；DOCX 用 docx/math 输出 Word 原生 OMML，失败保留源码并告警；本地 SVG/WebP 在 DOCX 导出时光栅化为 PNG。
 - **打印 / PDF 版式**：设置 A4/Letter/A5、10–28 mm 页边距、代码自动换行；打印前动态注入 @page、标题防孤行、表格/图片/图表防跨页规则。
-- **验证**：hardening-features-e2e.py 14/14；既有 test:review、Markdown 93/93；Rust release 单测通过；真实 release 桌面 smoke 9/9（CSP 拦截内联脚本、未授权读取拒绝、启动参数文件写入、Rust 恢复仓跨 WebView 配置恢复）。
+- **验证**：hardening-features-e2e.py 14/14；既有 test:review、Markdown 93/93；v0.1.9 发布前复验 Rust release 单测 23/23、UI 契约 81/81、真实双境主题验收 15/15、TypeScript/Vite 与 NSIS 构建通过，并实测升级安装后主程序 / 卸载器图标与启动；真实 release 桌面 smoke 9/9（CSP 拦截内联脚本、未授权读取拒绝、启动参数文件写入、Rust 恢复仓跨 WebView 配置恢复）。
 
 
 ## 0.1.8 — 2026-11-21
