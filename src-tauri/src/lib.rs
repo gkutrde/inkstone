@@ -1,12 +1,14 @@
 mod backups;
 mod diagnostics;
 mod file_io;
+mod grants;
 mod path_utils;
 mod recovery;
 
 use backups::{backup_before_overwrite, BackupInfo, BackupPolicy};
 use diagnostics::DiagnosticsInfo;
 use file_io::{atomic_write, atomic_write_versioned, write_new_file, ExpectedFile};
+use grants::GrantStore;
 use path_utils::validated_child_path;
 use recovery::RecoveryInfo;
 use serde::Serialize;
@@ -253,6 +255,35 @@ fn allow_asset_directory(app: &tauri::AppHandle, path: &Path) {
     }
 }
 
+fn access_denied() -> String {
+    "ACCESS_DENIED:该位置未通过文件选择器或工作区授权，请重新选择文件或文件夹。".into()
+}
+
+/// A path is user-authorized when it is covered by a persisted grant, or when
+/// Tauri's dialog populator marked the freshly picked path in its runtime scope.
+fn authorize_path(app: &tauri::AppHandle, store: &GrantStore, path: &Path) -> Result<(), String> {
+    if store.allows_existing(path) {
+        return Ok(());
+    }
+    if app.asset_protocol_scope().is_allowed(path) {
+        if path.is_dir() {
+            store.record_workspace(path)?;
+        } else {
+            store.record_file(path)?;
+        }
+        return Ok(());
+    }
+    Err(access_denied())
+}
+
+fn ensure_workspace_path(store: &GrantStore, path: &Path) -> Result<(), String> {
+    if store.allows_under_workspace(path) {
+        Ok(())
+    } else {
+        Err(access_denied())
+    }
+}
+
 fn read_workspace_core(path: &str) -> Result<Vec<FileNode>, String> {
     let root = PathBuf::from(path);
     if !root.is_dir() {
@@ -262,10 +293,12 @@ fn read_workspace_core(path: &str) -> Result<Vec<FileNode>, String> {
 }
 
 #[tauri::command(async)]
-fn read_workspace(app: tauri::AppHandle, path: String) -> Result<Vec<FileNode>, String> {
+fn read_workspace(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<Vec<FileNode>, String> {
+    let root = PathBuf::from(&path);
+    authorize_path(&app, &store, &root)?;
     let result = read_workspace_core(&path);
     if result.is_ok() {
-        allow_asset_directory(&app, &PathBuf::from(&path));
+        allow_asset_directory(&app, &root);
         let _ = diagnostics::log_event(&app, "info", "workspace_loaded", None);
     }
     result
@@ -295,7 +328,9 @@ fn read_text_file_core(path: &str) -> Result<TextDocument, String> {
 }
 
 #[tauri::command(async)]
-fn read_text_file(app: tauri::AppHandle, path: String) -> Result<TextDocument, String> {
+fn read_text_file(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<TextDocument, String> {
+    let candidate = PathBuf::from(&path);
+    authorize_path(&app, &store, &candidate)?;
     let result = read_text_file_core(&path);
     if result.is_ok() {
         if let Some(parent) = PathBuf::from(&path).parent() {
@@ -343,12 +378,14 @@ fn write_text_file_core(
 #[tauri::command(async)]
 fn write_text_file(
     app: tauri::AppHandle,
+    store: tauri::State<'_, GrantStore>,
     path: String,
     content: String,
     expected_modified_ms: Option<u64>,
     expected_size: Option<u64>,
     backup_policy: Option<BackupPolicy>,
 ) -> Result<SaveResult, String> {
+    authorize_path(&app, &store, &PathBuf::from(&path))?;
     write_text_file_core(
         &path,
         &content,
@@ -358,16 +395,14 @@ fn write_text_file(
     )
 }
 
-#[tauri::command(async)]
-fn create_file(parent: String, name: String, content: String) -> Result<String, String> {
+fn create_file_core(parent: String, name: String, content: String) -> Result<String, String> {
     let _guard = file_mutation_guard();
     let path = validated_child_path(Path::new(&parent), &name)?;
     write_new_file(&path, content.as_bytes())?;
     Ok(path.to_string_lossy().to_string())
 }
 
-#[tauri::command(async)]
-fn create_folder(parent: String, name: String) -> Result<String, String> {
+fn create_folder_core(parent: String, name: String) -> Result<String, String> {
     let _guard = file_mutation_guard();
     let path = validated_child_path(Path::new(&parent), &name)?;
     fs::create_dir(&path).map_err(|error| {
@@ -380,8 +415,7 @@ fn create_folder(parent: String, name: String) -> Result<String, String> {
     Ok(path.to_string_lossy().to_string())
 }
 
-#[tauri::command(async)]
-fn rename_path(path: String, new_name: String) -> Result<String, String> {
+fn rename_path_core(path: String, new_name: String) -> Result<String, String> {
     let _guard = file_mutation_guard();
     let source = PathBuf::from(&path);
     if !source.exists() {
@@ -405,10 +439,33 @@ fn rename_path(path: String, new_name: String) -> Result<String, String> {
     Ok(target.to_string_lossy().to_string())
 }
 
-#[tauri::command(async)]
-fn trash_path(path: String) -> Result<(), String> {
+fn trash_path_core(path: String) -> Result<(), String> {
     let _guard = file_mutation_guard();
     trash::delete(PathBuf::from(&path)).map_err(|error| format!("无法移到回收站: {error}"))
+}
+
+#[tauri::command(async)]
+fn create_file(store: tauri::State<'_, GrantStore>, parent: String, name: String, content: String) -> Result<String, String> {
+    ensure_workspace_path(&store, Path::new(&parent))?;
+    create_file_core(parent, name, content)
+}
+
+#[tauri::command(async)]
+fn create_folder(store: tauri::State<'_, GrantStore>, parent: String, name: String) -> Result<String, String> {
+    ensure_workspace_path(&store, Path::new(&parent))?;
+    create_folder_core(parent, name)
+}
+
+#[tauri::command(async)]
+fn rename_path(store: tauri::State<'_, GrantStore>, path: String, new_name: String) -> Result<String, String> {
+    ensure_workspace_path(&store, Path::new(&path))?;
+    rename_path_core(path, new_name)
+}
+
+#[tauri::command(async)]
+fn trash_path(store: tauri::State<'_, GrantStore>, path: String) -> Result<(), String> {
+    ensure_workspace_path(&store, Path::new(&path))?;
+    trash_path_core(path)
 }
 
 #[tauri::command]
@@ -434,14 +491,18 @@ fn reveal_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command(async)]
-fn write_export(path: String, content: String) -> Result<(), String> {
+fn write_export_core(path: String, content: String) -> Result<(), String> {
     let _guard = file_mutation_guard();
     atomic_write(&PathBuf::from(&path), content.as_bytes())
 }
 
 #[tauri::command(async)]
-fn write_export_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
+fn write_export(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String, content: String) -> Result<(), String> {
+    authorize_path(&app, &store, &PathBuf::from(&path))?;
+    write_export_core(path, content)
+}
+
+fn write_export_bytes_core(path: String, bytes: Vec<u8>) -> Result<(), String> {
     if bytes.len() > MAX_EXPORT_BYTES {
         return Err("导出文件超过 128 MiB，无法写入。".into());
     }
@@ -450,7 +511,12 @@ fn write_export_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn read_export_image(path: String) -> Result<Vec<u8>, String> {
+fn write_export_bytes(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String, bytes: Vec<u8>) -> Result<(), String> {
+    authorize_path(&app, &store, &PathBuf::from(&path))?;
+    write_export_bytes_core(path, bytes)
+}
+
+fn read_export_image_core(path: String) -> Result<Vec<u8>, String> {
     let file_path = PathBuf::from(&path);
     let metadata = fs::metadata(&file_path).map_err(|error| format!("无法读取图片信息: {error}"))?;
     if !metadata.is_file() {
@@ -467,7 +533,14 @@ fn read_export_image(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command(async)]
-fn save_image(workspace: String, file_name: String, bytes: Vec<u8>) -> Result<String, String> {
+fn read_export_image(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<Vec<u8>, String> {
+    let file_path = PathBuf::from(&path);
+    authorize_path(&app, &store, &file_path)?;
+    read_export_image_core(path)
+}
+
+#[tauri::command(async)]
+fn save_image_core(workspace: String, file_name: String, bytes: Vec<u8>) -> Result<String, String> {
     let _guard = file_mutation_guard();
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err("图片超过 64 MiB，无法保存。".into());
@@ -546,6 +619,12 @@ fn save_image(workspace: String, file_name: String, bytes: Vec<u8>) -> Result<St
         }
     }
     Err("无法分配唯一的图片文件名。".into())
+}
+
+#[tauri::command(async)]
+fn save_image(store: tauri::State<'_, GrantStore>, workspace: String, file_name: String, bytes: Vec<u8>) -> Result<String, String> {
+    ensure_workspace_path(&store, Path::new(&workspace))?;
+    save_image_core(workspace, file_name, bytes)
 }
 
 #[derive(Serialize)]
@@ -872,9 +951,9 @@ fn focus_main_window(app: &tauri::AppHandle) {
 /// Probe whether the user can create files in a workspace. Used to show a
 /// readable "read-only" state before the first failed save.
 #[tauri::command]
-fn workspace_writable(path: String) -> bool {
+fn workspace_writable(store: tauri::State<'_, GrantStore>, path: String) -> bool {
     let directory = PathBuf::from(&path);
-    if !directory.is_dir() {
+    if !directory.is_dir() || !store.allows_under_workspace(&directory) {
         return false;
     }
     let probe = directory.join(format!(".inkstone-write-probe-{}", std::process::id()));
@@ -918,6 +997,11 @@ pub fn run() {
                 focus_main_window(app);
                 return;
             }
+            let grants = app.state::<GrantStore>();
+            for path in &payload.paths {
+                let _ = grants.record_file(Path::new(path));
+                let _ = app.asset_protocol_scope().allow_file(path);
+            }
             let queue = app.state::<OpenQueue>();
             queue_open_payload(&queue, payload.clone());
             let _ = app.emit("inkstone://open-paths", payload);
@@ -926,6 +1010,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
+            let grants = GrantStore::load(app.handle()).map_err(std::io::Error::other)?;
+            for path in &startup_payload.paths {
+                let _ = grants.record_file(Path::new(path));
+                let _ = app.asset_protocol_scope().allow_file(path);
+            }
+            app.manage(grants);
             let queue = app.state::<OpenQueue>();
             queue_open_payload(&queue, startup_payload);
             if let Some(window) = app.get_webview_window("main") {
@@ -1030,12 +1120,12 @@ mod tests {
     fn create_rename_and_search() {
         let root = temp_workspace("files");
         let root_text = root.to_string_lossy().to_string();
-        let file = create_file(root_text.clone(), "draft.md".into(), "needle in the haystack".into())
+        let file = create_file_core(root_text.clone(), "draft.md".into(), "needle in the haystack".into())
             .expect("create file");
-        let folder = create_folder(root_text.clone(), "notes".into()).expect("create folder");
-        assert!(create_file(root_text.clone(), "draft.md".into(), "replacement".into()).is_err());
+        let folder = create_folder_core(root_text.clone(), "notes".into()).expect("create folder");
+        assert!(create_file_core(root_text.clone(), "draft.md".into(), "replacement".into()).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), "needle in the haystack");
-        let renamed = rename_path(file.clone(), "final.md".into()).expect("rename file");
+        let renamed = rename_path_core(file.clone(), "final.md".into()).expect("rename file");
         assert!(Path::new(&renamed).exists());
         assert!(!Path::new(&file).exists());
         assert!(Path::new(&folder).is_dir());
@@ -1043,7 +1133,7 @@ mod tests {
         assert_eq!(matches.items.len(), 1);
         assert_eq!(matches.items[0].name, "final.md");
         let export = root.join("export.html");
-        write_export(export.to_string_lossy().to_string(), "<h1>ok</h1>".into()).expect("export");
+        write_export_core(export.to_string_lossy().to_string(), "<h1>ok</h1>".into()).expect("export");
         assert!(export.exists());
         fs::remove_dir_all(&root).ok();
     }
@@ -1051,7 +1141,7 @@ mod tests {
     #[test]
     fn image_is_saved_inside_workspace_assets() {
         let root = temp_workspace("images");
-        let relative = save_image(
+        let relative = save_image_core(
             root.to_string_lossy().to_string(),
             "a photo with spaces.png".into(),
             vec![137, 80, 78, 71],
@@ -1067,9 +1157,9 @@ mod tests {
     #[test]
     fn image_names_are_unique_and_preserve_unicode() {
         let root = temp_workspace("image-unique");
-        let first = save_image(root.to_string_lossy().to_string(), "中文 图片.png".into(), vec![1])
+        let first = save_image_core(root.to_string_lossy().to_string(), "中文 图片.png".into(), vec![1])
             .expect("first image");
-        let second = save_image(root.to_string_lossy().to_string(), "中文 图片.png".into(), vec![2])
+        let second = save_image_core(root.to_string_lossy().to_string(), "中文 图片.png".into(), vec![2])
             .expect("second image");
         assert_ne!(first, second);
         assert!(first.contains("中文-图片"));
@@ -1083,8 +1173,8 @@ mod tests {
         let root = temp_workspace("binary-export");
         let path = root.join("document.docx");
         let bytes = vec![80, 75, 3, 4, 0, 255];
-        write_export_bytes(path.to_string_lossy().to_string(), bytes.clone()).expect("binary export");
-        assert_eq!(read_export_image(path.to_string_lossy().to_string()).unwrap(), bytes);
+        write_export_bytes_core(path.to_string_lossy().to_string(), bytes.clone()).expect("binary export");
+        assert_eq!(read_export_image_core(path.to_string_lossy().to_string()).unwrap(), bytes);
         fs::remove_dir_all(&root).ok();
     }
 
@@ -1141,11 +1231,11 @@ mod tests {
     fn windows_special_names_cannot_escape_or_replace() {
         let root = temp_workspace("windows-names");
         let root_text = root.to_string_lossy().to_string();
-        let source = create_file(root_text.clone(), "source.md".into(), "original".into()).unwrap();
+        let source = create_file_core(root_text.clone(), "source.md".into(), "original".into()).unwrap();
         for name in ["C:inkstone-outside.md", "file:ads", "CON.md", "name. "] {
-            assert!(create_file(root_text.clone(), name.into(), "outside".into()).is_err());
-            assert!(create_folder(root_text.clone(), name.into()).is_err());
-            assert!(rename_path(source.clone(), name.into()).is_err());
+            assert!(create_file_core(root_text.clone(), name.into(), "outside".into()).is_err());
+            assert!(create_folder_core(root_text.clone(), name.into()).is_err());
+            assert!(rename_path_core(source.clone(), name.into()).is_err());
         }
         assert_eq!(fs::read_to_string(&source).unwrap(), "original");
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
@@ -1156,8 +1246,8 @@ mod tests {
     #[test]
     fn windows_case_only_rename_preserves_content() {
         let root = temp_workspace("case-rename");
-        let file = create_file(root.to_string_lossy().to_string(), "note.md".into(), "content".into()).unwrap();
-        let renamed = rename_path(file, "Note.md".into()).expect("case-only rename");
+        let file = create_file_core(root.to_string_lossy().to_string(), "note.md".into(), "content".into()).unwrap();
+        let renamed = rename_path_core(file, "Note.md".into()).expect("case-only rename");
         assert_eq!(fs::read_to_string(renamed).unwrap(), "content");
         fs::remove_dir_all(&root).ok();
     }

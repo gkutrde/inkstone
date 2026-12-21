@@ -24,7 +24,8 @@
     "test:review": "python scripts/comprehensive-review-e2e.py && python scripts/replace-all-regression.py && python scripts/remaining-features-e2e.py && node scripts/recent-paths-regression.mjs",
     "test:markdown": "python scripts/markdown-syntax-e2e.py --label current",
     "test:latex": "python scripts/latex-edit-e2e.py",
-    "test:perf:source": "python scripts/perf/source_typing_e2e.py --model ascii && python scripts/perf/source_typing_e2e.py --model cjk"
+    "test:perf:source": "python scripts/perf/source_typing_e2e.py --model ascii && python scripts/perf/source_typing_e2e.py --model cjk",
+    "test:hardening": "python scripts/hardening-features-e2e.py"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -44,9 +45,11 @@
     "@tauri-apps/plugin-opener": "^2.7.2",
     "codemirror": "^6.0.2",
     "docx": "^9.14.0",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.2",
+    "katex": "^0.19.1",
     "lucide-react": "^1.61.0",
     "marked": "^18.1.1",
+    "mermaid": "^11.17.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

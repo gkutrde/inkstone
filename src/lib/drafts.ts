@@ -91,6 +91,7 @@ function snapshotToTab(snapshot: RecoverySnapshot): Tab | null {
 }
 
 let desktopQueue: Promise<boolean> = Promise.resolve(true);
+let desktopRecoveryLoaded = false;
 const lastPersisted = new Map<string, string>();
 
 function signatureOf(tab: Tab): string {
@@ -136,6 +137,9 @@ async function writeDesktopSnapshots(tabs: Tab[]): Promise<boolean> {
  */
 export function persistDrafts(tabs: Tab[]): Promise<boolean> {
   if (!isDesktopRuntime()) return Promise.resolve(persistLegacyLocalDrafts(tabs));
+  // Never let an early unload/new-draft timer prune snapshots before the
+  // recovery index has been read successfully.
+  if (!desktopRecoveryLoaded) return Promise.resolve(false);
   const snapshot = tabs
     .filter((tab) => tab.path === null && tab.content.length > 0)
     .map((tab) => ({ ...tab }));
@@ -148,6 +152,7 @@ export function persistDrafts(tabs: Tab[]): Promise<boolean> {
 /** Best-effort flush for browser beforeunload; desktop queues the async Rust write. */
 export function persistDraftsBestEffortSync(tabs: Tab[]): boolean {
   if (isDesktopRuntime()) {
+    if (!desktopRecoveryLoaded) return false;
     void persistDrafts(tabs);
     return true;
   }
@@ -162,6 +167,7 @@ export async function loadRecoveryDrafts(): Promise<RecoveryLoadResult> {
   }
   try {
     const listed = await invoke<RecoveryList>("list_recovery_snapshots");
+    desktopRecoveryLoaded = true;
     if (listed.snapshots.length > 0 || listed.skipped > 0) {
       const tabs = listed.snapshots.flatMap((snapshot) => {
         const tab = snapshotToTab(snapshot);

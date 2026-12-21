@@ -64,6 +64,9 @@ export interface Settings {
   reduceTransparency: boolean;
   fileBackups: boolean;
   backupRetention: number;
+  pdfPageSize: "a4" | "letter" | "a5";
+  pdfMarginMm: number;
+  pdfWrapCode: boolean;
 }
 
 export interface SaveResult {

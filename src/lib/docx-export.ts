@@ -1,11 +1,17 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import type { Paragraph, ParagraphChild, Table, TextRun } from "docx";
+import { latexToMath } from "docx/math";
+import DOMPurify from "dompurify";
+import type { ThemeName } from "../types";
 import { readExportImage } from "./api";
 import { dirName, joinPath, normalizeSlashes } from "./path";
+import { renderMermaidPng } from "./mermaid";
+import { splitInlineMath } from "./mathSyntax";
 
 type DocxModule = typeof import("docx");
 type BlockElement = Paragraph | Table;
 type ImageType = "png" | "jpg" | "gif" | "bmp";
+type SourceImageType = ImageType | "webp" | "svg";
 
 interface ExportContext {
   d: DocxModule;
@@ -14,6 +20,7 @@ interface ExportContext {
   warnings: string[];
   orderedLists: number;
   orderedStarts: number[];
+  theme: ThemeName;
 }
 
 interface RunStyle {
@@ -34,6 +41,7 @@ export interface DocxBuildInput {
   markdown: string;
   documentPath: string | null;
   workspace: string | null;
+  theme?: ThemeName;
 }
 
 const HEADING_KEYS = ["HEADING_1", "HEADING_2", "HEADING_3", "HEADING_4", "HEADING_5", "HEADING_6"] as const;
@@ -60,11 +68,12 @@ function textRun(ctx: ExportContext, text: string, style: RunStyle = {}): TextRu
   });
 }
 
-function imageType(href: string): ImageType | null {
-  const dataMime = href.match(/^data:image\/(png|jpe?g|gif|bmp)/i)?.[1].toLowerCase();
+function imageType(href: string): SourceImageType | null {
+  const dataMime = href.match(/^data:image\/(png|jpe?g|gif|bmp|webp|svg\+xml)/i)?.[1].toLowerCase();
   const extension = dataMime ?? href.split(/[?#]/)[0].split(".").pop()?.toLowerCase() ?? "";
-  if (extension === "png" || extension === "gif" || extension === "bmp") return extension;
+  if (extension === "png" || extension === "gif" || extension === "bmp" || extension === "webp") return extension;
   if (extension === "jpg" || extension === "jpeg") return "jpg";
+  if (extension === "svg" || extension === "svg+xml") return "svg";
   return null;
 }
 
@@ -74,7 +83,7 @@ function imageMime(type: ImageType): string {
 }
 
 function decodeDataImage(href: string): Uint8Array | null {
-  const match = href.match(/^data:image\/(?:png|jpe?g|gif|bmp);base64,(.+)$/i);
+  const match = href.match(/^data:image\/(?:png|jpe?g|gif|bmp|webp|svg\+xml);base64,(.+)$/i);
   if (!match) return null;
   try {
     const binary = atob(match[1]);
@@ -123,10 +132,53 @@ async function measureImage(bytes: Uint8Array, type: ImageType): Promise<{ width
   }
 }
 
+async function rasterizeForDocx(bytes: Uint8Array, source: "svg" | "webp"): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  let payload: BlobPart;
+  let mime: string;
+  if (source === "svg") {
+    const markup = new TextDecoder().decode(bytes);
+    const clean = DOMPurify.sanitize(markup, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ["script", "foreignObject", "iframe", "object", "embed"]
+    });
+    payload = clean;
+    mime = "image/svg+xml;charset=utf-8";
+  } else {
+    payload = bytes.slice().buffer as ArrayBuffer;
+    mime = "image/webp";
+  }
+  const url = URL.createObjectURL(new Blob([payload], { type: mime }));
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      const timer = window.setTimeout(() => reject(new Error("image timeout")), 8000);
+      element.onload = () => { window.clearTimeout(timer); resolve(element); };
+      element.onerror = () => { window.clearTimeout(timer); reject(new Error("invalid raster source")); };
+      element.src = url;
+    });
+    const naturalWidth = Math.max(1, image.naturalWidth || 800);
+    const naturalHeight = Math.max(1, image.naturalHeight || 600);
+    const scale = Math.min(2, 2400 / naturalWidth, 3200 / naturalHeight);
+    const width = Math.max(1, Math.round(naturalWidth * scale));
+    const height = Math.max(1, Math.round(naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas unavailable");
+    context.drawImage(image, 0, 0, width, height);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((value) => value ? resolve(value) : reject(new Error("png encoding failed")), "image/png");
+    });
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), width, height };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function imageRun(ctx: ExportContext, token: Tokens.Image): Promise<ParagraphChild> {
-  const type = imageType(token.href);
+  const sourceType = imageType(token.href);
   const label = token.text || token.title || "图片";
-  if (!type || /^https?:\/\//i.test(token.href)) {
+  if (!sourceType || /^https?:\/\//i.test(token.href)) {
     if (/^https?:\/\//i.test(token.href)) ctx.warnings.push("远程图片未嵌入：" + label);
     else ctx.warnings.push("不支持的图片格式：" + label);
     return textRun(ctx, "[图片：" + label + "]", { italics: true });
@@ -135,8 +187,16 @@ async function imageRun(ctx: ExportContext, token: Tokens.Image): Promise<Paragr
     const data = decodeDataImage(token.href);
     const path = data ? null : localImagePath(token.href, ctx);
     if (!data && !path) throw new Error("unresolved image path");
-    const values = data ?? Uint8Array.from(await readExportImage(path!));
-    const dimensions = await measureImage(values, type);
+    let values = data ?? Uint8Array.from(await readExportImage(path!));
+    let type: ImageType = sourceType === "webp" || sourceType === "svg" ? "png" : sourceType;
+    let dimensions: { width: number; height: number };
+    if (sourceType === "webp" || sourceType === "svg") {
+      const raster = await rasterizeForDocx(values, sourceType);
+      values = raster.bytes;
+      dimensions = { width: raster.width, height: raster.height };
+    } else {
+      dimensions = await measureImage(values, type);
+    }
     const scale = Math.min(
       1,
       MAX_IMAGE_WIDTH / Math.max(1, dimensions.width),
@@ -154,6 +214,17 @@ async function imageRun(ctx: ExportContext, token: Tokens.Image): Promise<Paragr
   } catch {
     ctx.warnings.push("图片读取失败：" + label);
     return textRun(ctx, "[图片读取失败：" + label + "]", { italics: true });
+  }
+}
+
+function nativeMath(ctx: ExportContext, latex: string): ParagraphChild | null {
+  try {
+    const children = latexToMath(latex);
+    if (!children.length) throw new Error("empty math");
+    return new ctx.d.Math({ children: children as never }) as unknown as ParagraphChild;
+  } catch (error) {
+    ctx.warnings.push("LaTeX 公式转换失败，已保留源码：" + String(error instanceof Error ? error.message : error).slice(0, 90));
+    return null;
   }
 }
 
@@ -193,8 +264,17 @@ async function inlineRuns(
         children.push(new ctx.d.TextRun({ text: "", break: 1 }));
         break;
       case "text":
-        if (token.tokens?.length) children.push(...await inlineRuns(ctx, token.tokens, style));
-        else children.push(textRun(ctx, token.text, style));
+        if (token.tokens?.length) {
+          children.push(...await inlineRuns(ctx, token.tokens, style));
+        } else {
+          for (const piece of splitInlineMath(token.text)) {
+            if (piece.kind === "text") children.push(textRun(ctx, piece.value, style));
+            else {
+              const math = nativeMath(ctx, piece.value);
+              children.push(math ?? textRun(ctx, "$" + piece.value + "$", style));
+            }
+          }
+        }
         break;
       case "escape":
         children.push(textRun(ctx, token.text, style));
@@ -206,7 +286,13 @@ async function inlineRuns(
       }
       default:
         if ("text" in token && typeof token.text === "string") {
-          children.push(textRun(ctx, token.text, style));
+          for (const piece of splitInlineMath(token.text)) {
+            if (piece.kind === "text") children.push(textRun(ctx, piece.value, style));
+            else {
+              const math = nativeMath(ctx, piece.value);
+              children.push(math ?? textRun(ctx, "$" + piece.value + "$", style));
+            }
+          }
         }
     }
   }
@@ -334,12 +420,43 @@ async function blockElements(ctx: ExportContext, tokens: Token[]): Promise<Block
         break;
       }
       case "paragraph":
-      case "text":
+      case "text": {
+        const rawMath = token.text.trim().match(/^\$\$([\s\S]+?)\$\$$/);
+        if (rawMath) {
+          const math = nativeMath(ctx, rawMath[1].trim());
+          if (math) {
+            elements.push(new ctx.d.Paragraph({ children: [math], alignment: ctx.d.AlignmentType.CENTER, spacing: { before: 120, after: 180 } }));
+            break;
+          }
+        }
         elements.push(await paragraphWithInline(ctx, token.tokens ?? Lexer.lexInline(token.text)));
         break;
-      case "code":
+      }
+      case "code": {
+        const language = String(token.lang ?? "").trim().split(/\s+/)[0].toLowerCase();
+        if (language === "mermaid") {
+          try {
+            const raster = await renderMermaidPng(token.text, ctx.theme);
+            const scale = Math.min(1, MAX_IMAGE_WIDTH / raster.width, MAX_IMAGE_HEIGHT / raster.height);
+            elements.push(new ctx.d.Paragraph({
+              alignment: ctx.d.AlignmentType.CENTER,
+              spacing: { before: 120, after: 200 },
+              children: [new ctx.d.ImageRun({
+                data: raster.bytes,
+                type: "png",
+                transformation: { width: Math.max(1, Math.round(raster.width * scale)), height: Math.max(1, Math.round(raster.height * scale)) },
+                altText: { name: "Mermaid 图表", description: token.text.slice(0, 400) }
+              })]
+            }));
+          } catch (error) {
+            ctx.warnings.push("Mermaid 图表未嵌入，已保留源码：" + String(error instanceof Error ? error.message : error).split("\n")[0].slice(0, 90));
+            elements.push(...codeParagraphs(ctx, token.text));
+          }
+          break;
+        }
         elements.push(...codeParagraphs(ctx, token.text));
         break;
+      }
       case "blockquote": {
         for (const child of token.tokens ?? []) {
           if (child.type === "paragraph" || child.type === "text") {
@@ -387,7 +504,8 @@ export async function buildDocx(input: DocxBuildInput): Promise<DocxBuildResult>
     workspace: input.workspace,
     warnings: [],
     orderedLists: 0,
-    orderedStarts: []
+    orderedStarts: [],
+    theme: input.theme ?? "paper"
   };
   const tokens = Lexer.lex(input.markdown, { gfm: true });
   const children = await blockElements(ctx, tokens);

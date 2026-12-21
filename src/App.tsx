@@ -130,7 +130,10 @@ const defaultSettings: Settings = {
   autoSave: true,
   reduceTransparency: false,
   fileBackups: true,
-  backupRetention: 10
+  backupRetention: 10,
+  pdfPageSize: "a4",
+  pdfMarginMm: 16,
+  pdfWrapCode: false
 };
 
 function loadSettings(): Settings {
@@ -1092,10 +1095,16 @@ export default function App() {
     if (!target) return;
     setExporting(true);
     try {
-      const { standaloneHtml } = await import("./lib/export-html");
-      const html = standaloneHtml(tab.name, content, tab.path, settings.theme);
+      const { standaloneHtmlWithMermaid } = await import("./lib/export-html");
+      const warnings: string[] = [];
+      const html = await standaloneHtmlWithMermaid(tab.name, content, tab.path, settings.theme, warnings);
       await writeExport(target, html);
-      showToast("HTML 已导出", "success");
+      if (warnings.length) {
+        void logDiagnostic("warn", "html_export_partial", "warnings=" + warnings.length);
+        showToast("HTML 已导出，" + warnings.length + " 个图表未渲染，已保留源码。", "info");
+      } else {
+        showToast("HTML 已导出", "success");
+      }
     } catch (error) {
       showToast(String(error), "error");
     } finally {
@@ -1141,7 +1150,8 @@ export default function App() {
         title: tab.name,
         markdown: content,
         documentPath: tab.path,
-        workspace
+        workspace,
+        theme: settings.theme
       });
       await writeExportBytes(target, result.bytes);
       if (result.warnings.length) {
@@ -1213,6 +1223,29 @@ export default function App() {
     window.setTimeout(apply, 80);
   };
 
+  const applyPrintSettings = () => {
+    const current = settingsRef.current;
+    const size = current.pdfPageSize === "letter" ? "Letter" : current.pdfPageSize === "a5" ? "A5" : "A4";
+    const margin = Math.min(30, Math.max(8, Number(current.pdfMarginMm) || 16));
+    let style = document.getElementById("inkstone-print-settings") as HTMLStyleElement | null;
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "inkstone-print-settings";
+      document.head.appendChild(style);
+    }
+    style.textContent = [
+      "@page { size: " + size + "; margin: " + margin + "mm; }",
+      "@media print {",
+      "  h1, h2, h3, h4, h5, h6 { break-after: avoid-page; page-break-after: avoid; }",
+      "  p { orphans: 3; widows: 3; }",
+      "  table, img, svg, .mermaid-preview, .mermaid-diagram { break-inside: avoid-page; page-break-inside: avoid; }",
+      current.pdfWrapCode
+        ? "  pre, pre code, .milkdown-code-block .cm-editor, .milkdown-code-block .cm-scroller, .milkdown-code-block .cm-content, .milkdown-code-block .cm-line { white-space: pre-wrap !important; overflow-wrap: anywhere !important; word-break: break-word !important; overflow: visible !important; }"
+        : "  .milkdown-code-block .cm-scroller { overflow-x: auto !important; }",
+      "}"
+    ].join("\n");
+  };
+
   const handleRichReady = () => {
     setEditorReadyRevision((value) => value + 1);
     richReadyRef.current = true;
@@ -1229,6 +1262,7 @@ export default function App() {
     }
     if (pendingPrintRef.current) {
       pendingPrintRef.current = false;
+      applyPrintSettings();
       window.print();
     }
   };
@@ -1254,6 +1288,7 @@ export default function App() {
       showToast("正在准备排版，完成后打开打印窗口…", "info");
       return;
     }
+    applyPrintSettings();
     window.print();
   };
 
@@ -2151,6 +2186,30 @@ export default function App() {
                     <b>{settings.backupRetention} 份</b>
                   </label>
                 )}
+                <div className="pdf-settings" role="group" aria-label="打印与 PDF 版式">
+                  <div className="pdf-settings-title">打印 / 另存 PDF</div>
+                  <div className="pdf-settings-grid">
+                    <label>
+                      <span>纸张</span>
+                      <select aria-label="PDF 纸张尺寸" value={settings.pdfPageSize} onChange={(event) => patchSettings({ pdfPageSize: event.target.value as Settings["pdfPageSize"] })}>
+                        <option value="a4">A4</option>
+                        <option value="letter">Letter</option>
+                        <option value="a5">A5</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>页边距</span>
+                      <select aria-label="PDF 页边距" value={settings.pdfMarginMm} onChange={(event) => patchSettings({ pdfMarginMm: Number(event.target.value) })}>
+                        {[10, 16, 22, 28].map((margin) => <option key={margin} value={margin}>{margin} mm</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="pdf-wrap-toggle">
+                    <input type="checkbox" checked={settings.pdfWrapCode} onChange={(event) => patchSettings({ pdfWrapCode: event.target.checked })} />
+                    <span>代码块自动换行</span>
+                  </label>
+                  <small>通过系统打印窗口另存为 PDF；设置只影响版式，不改写文稿。</small>
+                </div>
                 {isDesktopRuntime() && storage && (
                   <div className="settings-storage" role="group" aria-label="本机数据与诊断">
                     <div className="settings-storage-copy">

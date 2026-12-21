@@ -38,6 +38,7 @@ import { inkstoneImageBlockSchema, syncImageAltText } from "../lib/imageBlockSch
 import { definitionSchema, imageReferenceSchema, installReferencePreservingRemark, linkReferenceSchema, syncReferenceDocument } from "../lib/referenceSchema";
 import { createMarkdownSnapshotCache } from "../lib/markdownSnapshot";
 import { tableSoftBreakRemark } from "../lib/tableSoftBreak";
+import { mermaidPreviewPlugin } from "../lib/mermaidPreview";
 import { autolinkInputRule, bareUrlInputRule, configureDoubleTildeOnly, enforceDoubleTildeInputRule, linkInputRule } from "../lib/markdownRules";
 import {
   getTableColumnAlignment,
@@ -499,6 +500,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     crepe.editor.use(imageReferenceSchema);
     crepe.editor.use(definitionSchema);
     crepe.editor.use(tableSoftBreakRemark);
+    crepe.editor.use(mermaidPreviewPlugin);
     // Typora-style immediate rendering for CommonMark links, images and autolinks.
     crepe.editor.use(linkInputRule);
     crepe.editor.use(autolinkInputRule);
