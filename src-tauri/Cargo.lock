@@ -1703,8 +1703,10 @@ dependencies = [
 name = "inkstone"
 version = "0.1.8"
 dependencies = [
+ "hex",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

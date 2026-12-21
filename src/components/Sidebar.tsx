@@ -20,7 +20,7 @@ import {
   Trash2
 } from "./IosIcons";
 import type { FileNode, SearchResponse } from "../types";
-import { searchWorkspace } from "../lib/api";
+import { cancelSearch, searchWorkspace } from "../lib/api";
 import { baseName, normalizeSlashes } from "../lib/path";
 import { useMenuA11y } from "../lib/useMenuA11y";
 import { useAnimatedPresence } from "../lib/useAnimatedClose";
@@ -159,6 +159,7 @@ export default function Sidebar({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchNonce, setSearchNonce] = useState(0);
+  const searchRequestSequence = useRef(0);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPresence = useAnimatedPresence(Boolean(menu));
@@ -202,26 +203,33 @@ export default function Sidebar({
       return;
     }
     let disposed = false;
+    let requestId: string | null = null;
     setSearching(true);
     setSearchError(null);
     const timer = window.setTimeout(() => {
-      void searchWorkspace(workspace, query.trim())
+      requestId = "search-" + Date.now() + "-" + (++searchRequestSequence.current);
+      const activeRequest = requestId;
+      void searchWorkspace(workspace, query.trim(), activeRequest)
         .then((matches) => {
-          if (!disposed) setResults(matches);
+          if (!disposed && !matches.cancelled) setResults(matches);
         })
         .catch((reason) => {
           if (!disposed) {
-            setResults({ items: [], truncated: false, skipped: 0 });
+            setResults({
+              items: [], truncated: false, skipped: 0, truncatedReason: null, cancelled: false,
+              bytesScanned: 0, elapsedMs: 0, skippedOversized: 0, skippedUnreadable: 0, skippedPath: 0
+            });
             setSearchError(reason instanceof Error ? reason.message : String(reason));
           }
         })
         .finally(() => {
-          if (!disposed) setSearching(false);
+          if (!disposed && requestId === activeRequest) setSearching(false);
         });
     }, 280);
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      if (requestId) void cancelSearch(requestId);
     };
   }, [workspace, query, searchNonce]);
 
@@ -399,7 +407,11 @@ export default function Sidebar({
                     : searchError
                       ? "搜索失败"
                       : results.truncated
-                        ? "已达到 50 个文件上限（结果已截断）"
+                        ? results.truncatedReason === "byte_budget"
+                          ? "已达到 128 MiB 扫描预算（结果已截断）"
+                          : results.truncatedReason === "time_budget"
+                            ? "已达到 6 秒搜索预算（结果已截断）"
+                            : "已达到 50 个文件上限（结果已截断）"
                         : results.items.length + " 个结果"}
                 </div>
                 {searchError ? (
@@ -426,7 +438,9 @@ export default function Sidebar({
                       </button>
                     ))}
                     {!searching && results.skipped > 0 && (
-                      <p className="search-skip-note">另有 {results.skipped} 个文件因超过 2 MiB 或无法以 UTF-8 读取而跳过。</p>
+                      <p className="search-skip-note">
+                        另有 {results.skipped} 个文件被跳过（超大 {results.skippedOversized ?? 0} · 不可读/非 UTF-8 {results.skippedUnreadable ?? 0}{results.skippedPath ? " · 路径不可表示 " + results.skippedPath : ""}）。
+                      </p>
                     )}
                     {!searching && results.items.length === 0 && (
                       <p className="sidebar-empty-copy">没有匹配的文档。</p>

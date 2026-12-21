@@ -58,6 +58,7 @@ import type {
   FileNode,
   OutlineItem,
   Settings,
+  StorageInfo,
   Tab,
   ThemeName
 } from "./types";
@@ -79,7 +80,11 @@ import {
   workspaceWritable,
   writeExport,
   writeExportBytes,
-  writeTextFile
+  writeTextFile,
+  exportDiagnostics,
+  logDiagnostic,
+  saveDiagnosticsAs,
+  storageInfo
 } from "./lib/api";
 import { extractOutline, countText } from "./lib/metrics";
 import { baseName, normalizeSlashes, withMarkdownExtension } from "./lib/path";
@@ -90,7 +95,7 @@ import {
   renameRecentEntries,
   type RecentEntry
 } from "./lib/recentPaths";
-import { loadDrafts, persistDrafts } from "./lib/drafts";
+import { isDesktopRuntime, loadDrafts, loadRecoveryDrafts, persistDrafts, persistDraftsBestEffortSync } from "./lib/drafts";
 import {
   beginCommit,
   endCommit,
@@ -123,7 +128,9 @@ const defaultSettings: Settings = {
   showSidebar: typeof window === "undefined" || window.innerWidth > 760,
   showOutline: typeof window === "undefined" || window.innerWidth > 1220,
   autoSave: true,
-  reduceTransparency: false
+  reduceTransparency: false,
+  fileBackups: true,
+  backupRetention: 10
 };
 
 function loadSettings(): Settings {
@@ -208,6 +215,13 @@ function nextTheme(theme: ThemeName): ThemeName {
   return "paper";
 }
 
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0 B";
+  if (value < 1024) return value + " B";
+  if (value < 1024 * 1024) return (value / 1024).toFixed(1) + " KB";
+  return (value / (1024 * 1024)).toFixed(1) + " MB";
+}
+
 function formatRecentDate(timestamp: number): string {
   const date = new Date(timestamp);
   const sameYear = date.getFullYear() === new Date().getFullYear();
@@ -264,6 +278,8 @@ export default function App() {
   const [autoSavingIds, setAutoSavingIds] = useState<Set<string>>(new Set());
   const [saveConflictIds, setSaveConflictIds] = useState<Set<string>>(new Set());
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
+  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   // Bumped when the live editor reports a change; lets the dirty marker and the
   // autosave timer react long before the expensive Markdown snapshot exists.
   const [docRevision, setDocRevision] = useState(0);
@@ -294,6 +310,7 @@ export default function App() {
   const openRequestRef = useRef(0);
   const workspaceRequestRef = useRef(0);
   const restoredDrafts = useRef(tabs.some((tab) => tab.path === null && tab.content.length > 0));
+  const draftRecoveryReady = useRef(false);
   const draftWarningShown = useRef(false);
   tabsRef.current = tabs;
   settingsRef.current = settings;
@@ -680,7 +697,11 @@ export default function App() {
       const expected = (!saveAs || sameCurrentPath) && tab.modifiedMs !== undefined && tab.size !== undefined
         ? { modifiedMs: tab.modifiedMs, size: tab.size }
         : undefined;
-      const result = await writeTextFile(target, content, expected);
+      const result = await writeTextFile(target, content, expected, {
+        enabled: settingsRef.current.fileBackups,
+        retention: settingsRef.current.backupRetention,
+        intervalSecs: 120
+      });
       const name = baseName(target);
       setTabs((current) =>
         current.map((item) =>
@@ -721,6 +742,7 @@ export default function App() {
       } else {
         setSaveErrors((current) => ({ ...current, [id]: message }));
         if (automatic) scheduleSaveRetry(id);
+        void logDiagnostic("error", automatic ? "autosave_failed" : "save_failed", message.startsWith("SAVE_CONFLICT") ? "conflict" : "io_error");
         showToast((automatic ? "自动保存失败：" : "") + message, "error");
       }
     } finally {
@@ -829,6 +851,27 @@ export default function App() {
     void getCurrentWindow().toggleMaximize().catch(() => undefined);
   };
 
+  const openStorageFolder = (directory: string | undefined) => {
+    if (!directory) return;
+    void revealInExplorer(directory).catch((error) => showToast("无法打开目录：" + String(error), "error"));
+  };
+
+  const exportDiagnosticsLog = async () => {
+    if (!isDesktopRuntime() || diagnosticsBusy) return;
+    setDiagnosticsBusy(true);
+    try {
+      const destination = await saveDiagnosticsAs("inkstone-diagnostics.log");
+      if (!destination) return;
+      const exported = await exportDiagnostics(destination);
+      showToast("诊断日志已导出 · " + exported, "success");
+    } catch (error) {
+      void logDiagnostic("error", "diagnostics_export_failed", "io_error");
+      showToast("无法导出诊断日志：" + String(error), "error");
+    } finally {
+      setDiagnosticsBusy(false);
+    }
+  };
+
   const startWindowDrag = (event: ReactMouseEvent<HTMLElement>) => {
     if (!("__TAURI_INTERNALS__" in window) || event.button !== 0) return;
     const target = event.target;
@@ -856,7 +899,11 @@ export default function App() {
         );
         if (!confirmed) return;
       }
-      persistDrafts(current);
+      const draftsSaved = await persistDrafts(current);
+      if (!draftsSaved && current.some((tab) => tab.path === null && tab.content.length > 0)) {
+        showToast("草稿恢复仓写入失败，暂不关闭。请先另存为，再退出。", "error");
+        return;
+      }
       // CloseRequested stays intercepted; destroy is the documented non-recursive exit.
       await getCurrentWindow().destroy();
     } catch (error) {
@@ -1352,21 +1399,60 @@ export default function App() {
   }, [settings.reduceTransparency, settings.theme]);
 
   useEffect(() => {
+    if (!settingsOpen || !isDesktopRuntime()) return;
+    let alive = true;
+    void storageInfo()
+      .then((info) => { if (alive) setStorage(info); })
+      .catch(() => { if (alive) setStorage(null); });
+    return () => { alive = false; };
+  }, [settingsOpen]);
+
+  useEffect(() => {
     localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
   }, [recent]);
 
   useEffect(() => {
-    if (restoredDrafts.current) showToast("已恢复未命名草稿", "success");
+    if (!isDesktopRuntime()) {
+      draftRecoveryReady.current = true;
+      if (restoredDrafts.current) showToast("已恢复未命名草稿", "success");
+      return;
+    }
+    let alive = true;
+    void loadRecoveryDrafts().then((result) => {
+      if (!alive) return;
+      draftRecoveryReady.current = true;
+      if (result.tabs.length > 0) {
+        const restored = result.tabs;
+        setTabs((current) => {
+          const existing = new Set(current.map((tab) => tab.id));
+          return [...restored.filter((tab) => !existing.has(tab.id)), ...current];
+        });
+        setActiveId((current) => current ?? restored[0]?.id ?? null);
+        restoredDrafts.current = true;
+        showToast("已从本机恢复仓恢复 " + restored.length + " 份草稿" + (result.skipped ? "，跳过 " + result.skipped + " 份损坏快照" : ""), "success");
+        void logDiagnostic("info", "recovery_restored", "count=" + restored.length + ";skipped=" + result.skipped);
+      } else if (result.skipped > 0) {
+        showToast("恢复仓有 " + result.skipped + " 份快照校验失败，已跳过。", "error");
+        void logDiagnostic("warn", "recovery_corrupt", "skipped=" + result.skipped);
+      }
+    }).catch((error) => {
+      if (alive) showToast("无法读取本机恢复仓：" + String(error), "error");
+    });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
+    if (isDesktopRuntime() && !draftRecoveryReady.current) return;
     const timer = window.setTimeout(() => {
-      const saved = timeSync("drafts_persist", () => persistDrafts(tabsRef.current));
-      if (!saved && !draftWarningShown.current) {
-        showToast("本机草稿保存失败，请使用另存为。", "error");
-        draftWarningShown.current = true;
-      }
-      if (saved) draftWarningShown.current = false;
+      const pending = tabsRef.current;
+      void persistDrafts(pending).then((saved) => {
+        if (!saved && !draftWarningShown.current) {
+          showToast("本机草稿保存失败，请使用另存为。", "error");
+          draftWarningShown.current = true;
+          void logDiagnostic("error", "recovery_write_failed", "io_error");
+        }
+        if (saved) draftWarningShown.current = false;
+      });
     }, 800);
     return () => window.clearTimeout(timer);
   }, [tabs, docRevision]);
@@ -1463,7 +1549,7 @@ export default function App() {
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       const flushed = flushForUnload();
-      const draftsSaved = persistDrafts(flushed);
+      const draftsSaved = persistDraftsBestEffortSync(flushed);
       const hasUnsafeChanges = flushed.some((tab) =>
         isTabDirty(tab) && (tab.path !== null || !draftsSaved)
       );
@@ -1474,7 +1560,7 @@ export default function App() {
     };
     const onVisibilityChange = () => {
       if (document.visibilityState !== "hidden") return;
-      persistDrafts(flushForUnload());
+      void persistDrafts(flushForUnload());
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -2040,7 +2126,46 @@ export default function App() {
                     onChange={(event) => patchSettings({ reduceTransparency: event.target.checked })}
                   />
                 </label>
-                <p className="settings-note">未命名文稿会保留为本机草稿。设置只保存在本机。</p>
+                <label className="settings-toggle">
+                  <span className="toggle-copy">
+                    <strong>保存前文件备份</strong>
+                    <small>覆盖原稿前留一份可回退副本，每 2 分钟最多一份</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={settings.fileBackups}
+                    onChange={(event) => patchSettings({ fileBackups: event.target.checked })}
+                  />
+                </label>
+                {settings.fileBackups && (
+                  <label className="range-row backup-retention-row">
+                    <span>备份保留</span>
+                    <select
+                      aria-label="每篇文档保留的备份份数"
+                      value={settings.backupRetention}
+                      onChange={(event) => patchSettings({ backupRetention: Number(event.target.value) })}
+                    >
+                      {[5, 10, 20, 50].map((count) => <option key={count} value={count}>{count} 份</option>)}
+                    </select>
+                    <b>{settings.backupRetention} 份</b>
+                  </label>
+                )}
+                {isDesktopRuntime() && storage && (
+                  <div className="settings-storage" role="group" aria-label="本机数据与诊断">
+                    <div className="settings-storage-copy">
+                      <strong>本机数据</strong>
+                      <small>草稿 {storage.recovery.count} 份 · {formatBytes(storage.recovery.bytes)}；备份 {storage.backups.count} 份 · {formatBytes(storage.backups.bytes)}；日志 {formatBytes(storage.diagnostics.bytes)}</small>
+                    </div>
+                    <div className="settings-storage-actions">
+                      <button type="button" onClick={() => openStorageFolder(storage.recovery.directory)}>恢复仓</button>
+                      <button type="button" onClick={() => openStorageFolder(storage.backups.directory)}>备份目录</button>
+                      <button type="button" onClick={() => openStorageFolder(storage.diagnostics.directory)}>日志目录</button>
+                      <button type="button" disabled={diagnosticsBusy} onClick={() => void exportDiagnosticsLog()}>{diagnosticsBusy ? "导出中…" : "导出诊断"}</button>
+                    </div>
+                  </div>
+                )}
+                <p className="settings-note">未命名草稿由本机恢复仓校验保存，文件备份与诊断日志均只留在这台电脑。</p>
               </div>
             )}
           </div>

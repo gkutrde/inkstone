@@ -482,6 +482,17 @@ html[data-desktop-frame="true"] .outline-panel {
 .settings-toggle input:checked { background: #34c759; }
 .settings-toggle input:checked::before { transform: translateX(18px); }
 .settings-note { padding: 12px; margin-top: 18px; background: var(--wash); border-radius: 12px; font-size: 10.5px; }
+.backup-retention-row { margin-top: 8px; }
+.backup-retention-row select { min-width: 88px; height: 30px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 9px; background: var(--wash); color: var(--ink); font: inherit; }
+.settings-storage { margin-top: 16px; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--wash); display: grid; gap: 10px; }
+.settings-storage-copy { display: grid; gap: 4px; }
+.settings-storage-copy strong { font-size: 11.5px; font-weight: 600; }
+.settings-storage-copy small { color: var(--ink-3); font-size: 10px; line-height: 1.55; }
+.settings-storage-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-storage-actions button { padding: 5px 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 10px; cursor: pointer; }
+.settings-storage-actions button:hover:not(:disabled) { border-color: var(--tint); color: var(--tint); }
+.settings-storage-actions button:disabled { opacity: .55; cursor: default; }
+.settings-storage-actions button:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 .context-menu { padding: 7px; }
 .context-menu-title { padding: 8px 10px; }
 .context-menu button { padding: 10px; border-radius: 11px; font-size: 12.5px; }

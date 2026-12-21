@@ -17,6 +17,13 @@ export interface SearchResponse {
   items: SearchHit[];
   truncated: boolean;
   skipped: number;
+  truncatedReason: "result_limit" | "byte_budget" | "time_budget" | null;
+  cancelled: boolean;
+  bytesScanned: number;
+  elapsedMs: number;
+  skippedOversized: number;
+  skippedUnreadable: number;
+  skippedPath: number;
 }
 
 export interface TextDocument {
@@ -55,9 +62,17 @@ export interface Settings {
   showOutline: boolean;
   autoSave: boolean;
   reduceTransparency: boolean;
+  fileBackups: boolean;
+  backupRetention: number;
 }
 
 export interface SaveResult {
   modifiedMs: number;
   size: number;
+}
+
+export interface StorageInfo {
+  recovery: { directory: string; count: number; bytes: number };
+  backups: { directory: string; count: number; bytes: number };
+  diagnostics: { directory: string; currentLog: string; rotatedLog: string; bytes: number };
 }

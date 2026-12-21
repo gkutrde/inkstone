@@ -1,14 +1,21 @@
+mod backups;
+mod diagnostics;
 mod file_io;
 mod path_utils;
+mod recovery;
 
+use backups::{backup_before_overwrite, BackupInfo, BackupPolicy};
+use diagnostics::DiagnosticsInfo;
 use file_io::{atomic_write, atomic_write_versioned, write_new_file, ExpectedFile};
 use path_utils::validated_child_path;
+use recovery::RecoveryInfo;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Instant, UNIX_EPOCH};
 use tauri::{Emitter, Manager};
 use walkdir::WalkDir;
 
@@ -102,6 +109,19 @@ mod window_shape {
 
 static FILE_MUTATION_LOCK: Mutex<()> = Mutex::new(());
 static IMAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Default)]
+struct SearchState {
+    active: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StorageInfo {
+    recovery: RecoveryInfo,
+    backups: BackupInfo,
+    diagnostics: DiagnosticsInfo,
+}
 const MAX_DIRECTORY_DEPTH: usize = 16;
 const MAX_DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
@@ -227,9 +247,14 @@ fn read_directory(path: &Path, depth: usize) -> Result<Vec<FileNode>, String> {
     Ok(nodes)
 }
 
-#[tauri::command(async)]
-fn read_workspace(path: String) -> Result<Vec<FileNode>, String> {
-    let root = PathBuf::from(&path);
+fn allow_asset_directory(app: &tauri::AppHandle, path: &Path) {
+    if let Ok(canonical) = fs::canonicalize(path) {
+        let _ = app.asset_protocol_scope().allow_directory(canonical, true);
+    }
+}
+
+fn read_workspace_core(path: &str) -> Result<Vec<FileNode>, String> {
+    let root = PathBuf::from(path);
     if !root.is_dir() {
         return Err(format!("工作区不是目录: {path}"));
     }
@@ -237,8 +262,17 @@ fn read_workspace(path: String) -> Result<Vec<FileNode>, String> {
 }
 
 #[tauri::command(async)]
-fn read_text_file(path: String) -> Result<TextDocument, String> {
-    let file_path = PathBuf::from(&path);
+fn read_workspace(app: tauri::AppHandle, path: String) -> Result<Vec<FileNode>, String> {
+    let result = read_workspace_core(&path);
+    if result.is_ok() {
+        allow_asset_directory(&app, &PathBuf::from(&path));
+        let _ = diagnostics::log_event(&app, "info", "workspace_loaded", None);
+    }
+    result
+}
+
+fn read_text_file_core(path: &str) -> Result<TextDocument, String> {
+    let file_path = PathBuf::from(path);
     let metadata = fs::metadata(&file_path).map_err(|error| format!("无法读取文件信息: {error}"))?;
     if !metadata.is_file() {
         return Err(format!("不是文件: {path}"));
@@ -261,25 +295,67 @@ fn read_text_file(path: String) -> Result<TextDocument, String> {
 }
 
 #[tauri::command(async)]
-fn write_text_file(
-    path: String,
-    content: String,
+fn read_text_file(app: tauri::AppHandle, path: String) -> Result<TextDocument, String> {
+    let result = read_text_file_core(&path);
+    if result.is_ok() {
+        if let Some(parent) = PathBuf::from(&path).parent() {
+            allow_asset_directory(&app, parent);
+        }
+    }
+    result
+}
+
+fn write_text_file_core(
+    path: &str,
+    content: &str,
     expected_modified_ms: Option<u64>,
     expected_size: Option<u64>,
+    backup: Option<(&tauri::AppHandle, BackupPolicy)>,
 ) -> Result<SaveResult, String> {
     let _guard = file_mutation_guard();
-    let file_path = PathBuf::from(&path);
+    let file_path = PathBuf::from(path);
     let expected = match (expected_modified_ms, expected_size) {
         (Some(modified_ms), Some(size)) => Some(ExpectedFile { modified_ms, size }),
         (None, None) => None,
         _ => return Err("保存版本信息不完整。".into()),
     };
+    if let Some((app, policy)) = backup {
+        if policy.enabled {
+            match backup_before_overwrite(app, &file_path, content.as_bytes(), policy) {
+                Ok(Some(_)) => {
+                    let _ = diagnostics::log_event(app, "info", "backup_created", None);
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    let _ = diagnostics::log_event(app, "warn", "backup_failed", Some(&error));
+                }
+            }
+        }
+    }
     atomic_write_versioned(&file_path, content.as_bytes(), expected)?;
     let metadata = fs::metadata(&file_path).map_err(|error| format!("无法读取保存结果: {error}"))?;
     Ok(SaveResult {
         modified_ms: modified_ms(&metadata),
         size: metadata.len(),
     })
+}
+
+#[tauri::command(async)]
+fn write_text_file(
+    app: tauri::AppHandle,
+    path: String,
+    content: String,
+    expected_modified_ms: Option<u64>,
+    expected_size: Option<u64>,
+    backup_policy: Option<BackupPolicy>,
+) -> Result<SaveResult, String> {
+    write_text_file_core(
+        &path,
+        &content,
+        expected_modified_ms,
+        expected_size,
+        backup_policy.map(|policy| (&app, policy)),
+    )
 }
 
 #[tauri::command(async)]
@@ -488,24 +564,53 @@ struct SearchResponse {
     items: Vec<SearchHit>,
     truncated: bool,
     skipped: usize,
+    truncated_reason: Option<String>,
+    cancelled: bool,
+    bytes_scanned: u64,
+    elapsed_ms: u64,
+    skipped_oversized: usize,
+    skipped_unreadable: usize,
+    skipped_path: usize,
 }
 
 const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_SEARCH_TOTAL_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_SEARCH_TIME_MS: u64 = 6000;
 
-#[tauri::command(async)]
-fn search_workspace(root: String, query: String) -> Result<SearchResponse, String> {
-    let root_path = PathBuf::from(&root);
-    if !root_path.is_dir() {
-        return Err(format!("搜索位置不是目录: {root}"));
+fn empty_search_response() -> SearchResponse {
+    SearchResponse {
+        items: Vec::new(),
+        truncated: false,
+        skipped: 0,
+        truncated_reason: None,
+        cancelled: false,
+        bytes_scanned: 0,
+        elapsed_ms: 0,
+        skipped_oversized: 0,
+        skipped_unreadable: 0,
+        skipped_path: 0,
     }
+}
+
+/// Bounded backend search. It reports why work stopped, never yields partial
+/// snippets, and counts line-local matches in one UTF-8 pass per line.
+fn search_directory(
+    root_path: &Path,
+    query: &str,
+    cancel: Option<&AtomicBool>,
+    time_budget_ms: u64,
+) -> Result<SearchResponse, String> {
+    if !root_path.is_dir() {
+        return Err(format!("搜索位置不是目录: {}", root_path.display()));
+    }
+    let started = Instant::now();
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
-        return Ok(SearchResponse { items: Vec::new(), truncated: false, skipped: 0 });
+        return Ok(empty_search_response());
     }
-    let mut items = Vec::new();
-    let mut truncated = false;
-    let mut skipped = 0;
-    for entry in WalkDir::new(&root_path)
+    let mut response = empty_search_response();
+    let is_cancelled = || cancel.map(|flag| flag.load(Ordering::Relaxed)).unwrap_or(false);
+    for entry in WalkDir::new(root_path)
         .max_depth(MAX_DIRECTORY_DEPTH)
         .into_iter()
         .filter_entry(|entry| {
@@ -526,68 +631,144 @@ fn search_workspace(root: String, query: String) -> Result<SearchResponse, Strin
         })
         .flatten()
     {
+        if is_cancelled() {
+            response.cancelled = true;
+            break;
+        }
+        if started.elapsed().as_millis() as u64 >= time_budget_ms {
+            response.truncated = true;
+            response.truncated_reason = Some("time_budget".into());
+            break;
+        }
         let path = entry.path();
         if !entry.file_type().is_file() || !is_markdown_file(path) {
             continue;
         }
         let Some(path_text) = path.to_str() else {
-            skipped += 1;
+            response.skipped += 1;
+            response.skipped_path += 1;
             continue;
         };
-        let oversized = fs::metadata(path)
-            .map(|metadata| metadata.len() > MAX_SEARCH_FILE_BYTES)
-            .unwrap_or(false);
-        if oversized {
-            skipped += 1;
+        let metadata = match fs::metadata(path) {
+            Ok(metadata) => metadata,
+            Err(_) => {
+                response.skipped += 1;
+                response.skipped_unreadable += 1;
+                continue;
+            }
+        };
+        if metadata.len() > MAX_SEARCH_FILE_BYTES {
+            response.skipped += 1;
+            response.skipped_oversized += 1;
             continue;
         }
-        match fs::read_to_string(path) {
-            Ok(content) => {
-                let haystack = content.to_lowercase();
-                if !haystack.contains(&needle) {
-                    continue;
-                }
-                let match_count = haystack.matches(&needle).count();
-                let mut first_line = 1;
-                let mut snippet = String::new();
-                for (index, line) in content.lines().enumerate() {
-                    if line.to_lowercase().contains(&needle) {
-                        first_line = index + 1;
-                        snippet = line.trim().chars().take(180).collect();
-                        break;
-                    }
-                }
-                items.push(SearchHit {
-                    name: path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                    path: path_text.to_string(),
-                    snippet,
-                    line: first_line,
-                    match_count,
-                });
-                if items.len() > MAX_SEARCH_RESULTS {
-                    truncated = true;
-                    break;
-                }
+        if response.bytes_scanned.saturating_add(metadata.len()) > MAX_SEARCH_TOTAL_BYTES {
+            response.truncated = true;
+            response.truncated_reason = Some("byte_budget".into());
+            break;
+        }
+        let content = match fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(_) => {
+                response.skipped += 1;
+                response.skipped_unreadable += 1;
+                continue;
             }
-            Err(_) => skipped += 1,
+        };
+        response.bytes_scanned = response.bytes_scanned.saturating_add(metadata.len());
+        let mut match_count = 0usize;
+        let mut first_line = 1usize;
+        let mut snippet = String::new();
+        for (index, line) in content.lines().enumerate() {
+            let lowered = line.to_lowercase();
+            let count = lowered.matches(&needle).count();
+            if count > 0 {
+                if match_count == 0 {
+                    first_line = index + 1;
+                    snippet = line.trim().chars().take(180).collect();
+                }
+                match_count += count;
+            }
+        }
+        if match_count == 0 {
+            continue;
+        }
+        response.items.push(SearchHit {
+            name: path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            path: path_text.to_string(),
+            snippet,
+            line: first_line,
+            match_count,
+        });
+        if response.items.len() > MAX_SEARCH_RESULTS {
+            response.truncated = true;
+            response.truncated_reason = Some("result_limit".into());
+            break;
         }
     }
-    items.truncate(MAX_SEARCH_RESULTS);
-    items.sort_by(|left, right| {
+    response.items.truncate(MAX_SEARCH_RESULTS);
+    response.items.sort_by(|left, right| {
         left.name
             .to_lowercase()
             .cmp(&right.name.to_lowercase())
             .then_with(|| left.path.cmp(&right.path))
     });
-    Ok(SearchResponse { items, truncated, skipped })
+    response.elapsed_ms = started.elapsed().as_millis() as u64;
+    Ok(response)
+}
+
+#[tauri::command(async)]
+fn search_workspace(
+    state: tauri::State<'_, SearchState>,
+    root: String,
+    query: String,
+    request_id: Option<String>,
+) -> Result<SearchResponse, String> {
+    let key = request_id.unwrap_or_else(|| "default".into());
+    let token = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state.active.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(previous) = active.insert(key.clone(), Arc::clone(&token)) {
+            previous.store(true, Ordering::Relaxed);
+        }
+    }
+    let outcome = search_directory(Path::new(&root), &query, Some(&token), MAX_SEARCH_TIME_MS);
+    {
+        let mut active = state.active.lock().unwrap_or_else(|error| error.into_inner());
+        if active.get(&key).map(|current| Arc::ptr_eq(current, &token)).unwrap_or(false) {
+            active.remove(&key);
+        }
+    }
+    outcome
+}
+
+#[tauri::command]
+fn cancel_search(state: tauri::State<'_, SearchState>, request_id: String) {
+    if let Some(token) = state
+        .active
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .remove(&request_id)
+    {
+        token.store(true, Ordering::Relaxed);
+    }
 }
 
 #[tauri::command]
 fn get_platform() -> String {
     std::env::consts::OS.to_string()
+}
+
+#[tauri::command(async)]
+fn storage_info(app: tauri::AppHandle) -> Result<StorageInfo, String> {
+    Ok(StorageInfo {
+        recovery: recovery::recovery_info(app.clone())?,
+        backups: backups::backup_info(&app)?,
+        diagnostics: diagnostics::diagnostics_info(app)?,
+    })
 }
 
 // ------------------------------------------------------- launch / open with ---
@@ -730,6 +911,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(OpenQueue::default())
+        .manage(SearchState::default())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let payload = collect_open_payload(&argv.iter().skip(1).cloned().collect::<Vec<_>>());
             if payload.is_empty() {
@@ -767,6 +949,13 @@ pub fn run() {
             read_workspace,
             read_text_file,
             write_text_file,
+            recovery::save_recovery_snapshot,
+            recovery::list_recovery_snapshots,
+            recovery::prune_recovery_snapshots,
+            diagnostics::log_diagnostic,
+            diagnostics::export_diagnostics,
+            diagnostics::diagnostics_info,
+            storage_info,
             create_file,
             create_folder,
             rename_path,
@@ -777,6 +966,7 @@ pub fn run() {
             read_export_image,
             save_image,
             search_workspace,
+            cancel_search,
             get_platform,
             take_pending_open,
             workspace_writable
@@ -805,32 +995,34 @@ mod tests {
         let root = temp_workspace("roundtrip");
         let path = root.join("hello.md");
         let path_text = path.to_string_lossy().to_string();
-        let result = write_text_file(path_text.clone(), "# Hello\n\nWorld".into(), None, None)
+        let result = write_text_file_core(&path_text, "# Hello\n\nWorld", None, None, None)
             .expect("write document");
         assert!(result.size > 0);
-        let document = read_text_file(path_text.clone()).expect("read document");
+        let document = read_text_file_core(&path_text).expect("read document");
         assert_eq!(document.content, "# Hello\n\nWorld");
-        let tree = read_workspace(root.to_string_lossy().to_string()).expect("read workspace");
+        let tree = read_workspace_core(&root.to_string_lossy()).expect("read workspace");
         assert_eq!(tree.len(), 1);
         assert_eq!(tree[0].name, "hello.md");
 
-        write_text_file(
-            path_text.clone(),
-            "# Updated".into(),
+        write_text_file_core(
+            &path_text,
+            "# Updated",
             Some(document.modified_ms),
             Some(document.size),
+            None,
         )
         .expect("save current generation");
-        let conflict = write_text_file(
-            path_text.clone(),
-            "stale edit".into(),
+        let conflict = write_text_file_core(
+            &path_text,
+            "stale edit",
             Some(document.modified_ms),
             Some(document.size),
+            None,
         )
         .err()
         .expect("stale generation must conflict");
         assert!(conflict.starts_with("SAVE_CONFLICT:"));
-        assert_eq!(read_text_file(path_text).unwrap().content, "# Updated");
+        assert_eq!(read_text_file_core(&path_text).unwrap().content, "# Updated");
         fs::remove_dir_all(&root).ok();
     }
 
@@ -847,7 +1039,7 @@ mod tests {
         assert!(Path::new(&renamed).exists());
         assert!(!Path::new(&file).exists());
         assert!(Path::new(&folder).is_dir());
-        let matches = search_workspace(root_text.clone(), "needle".into()).expect("search");
+        let matches = search_directory(Path::new(&root_text), "needle", None, MAX_SEARCH_TIME_MS).expect("search");
         assert_eq!(matches.items.len(), 1);
         assert_eq!(matches.items[0].name, "final.md");
         let export = root.join("export.html");
@@ -908,11 +1100,11 @@ mod tests {
         }
         fs::create_dir_all(&deep).unwrap();
         fs::write(deep.join("deep.md"), "needle deep").unwrap();
-        let matches = search_workspace(root.to_string_lossy().to_string(), "needle".into()).unwrap();
+        let matches = search_directory(&root, "needle", None, MAX_SEARCH_TIME_MS).unwrap();
         assert_eq!(matches.items.len(), 2);
         assert!(matches.items.iter().any(|item| item.name == ".hidden.md"));
         assert!(matches.items.iter().any(|item| item.name == "deep.md"));
-        assert!(search_workspace(parent.join("missing").to_string_lossy().to_string(), "needle".into()).is_err());
+        assert!(search_directory(&parent.join("missing"), "needle", None, MAX_SEARCH_TIME_MS).is_err());
         fs::remove_dir_all(&parent).ok();
     }
 
@@ -924,16 +1116,23 @@ mod tests {
         }
         fs::write(root.join("large.md"), vec![b'x'; MAX_SEARCH_FILE_BYTES as usize + 1]).unwrap();
         fs::write(root.join("invalid.md"), [0xff, 0xfe, 0xfd]).unwrap();
-        let response = search_workspace(root.to_string_lossy().to_string(), "needle".into()).unwrap();
+        let response = search_directory(&root, "needle", None, MAX_SEARCH_TIME_MS).unwrap();
         assert!(response.truncated);
+        assert_eq!(response.truncated_reason.as_deref(), Some("result_limit"));
         assert_eq!(response.items.len(), MAX_SEARCH_RESULTS);
         assert_eq!(response.skipped, 2);
+        assert_eq!(response.skipped_oversized, 1);
+        assert_eq!(response.skipped_unreadable, 1);
 
         fs::remove_file(root.join("note-50.md")).unwrap();
-        let exact_limit = search_workspace(root.to_string_lossy().to_string(), "needle".into()).unwrap();
+        let exact_limit = search_directory(&root, "needle", None, MAX_SEARCH_TIME_MS).unwrap();
         assert!(!exact_limit.truncated);
         assert_eq!(exact_limit.items.len(), MAX_SEARCH_RESULTS);
         assert_eq!(exact_limit.skipped, 2);
+        let cancelled = AtomicBool::new(true);
+        let stopped = search_directory(&root, "needle", Some(&cancelled), MAX_SEARCH_TIME_MS).unwrap();
+        assert!(stopped.cancelled);
+        assert!(stopped.items.is_empty());
         fs::remove_dir_all(&root).ok();
     }
 

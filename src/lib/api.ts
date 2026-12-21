@@ -1,7 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { FileNode, SaveResult, SearchResponse, TextDocument } from "../types";
+import type { FileNode, SaveResult, SearchResponse, StorageInfo, TextDocument } from "../types";
+
+export interface BackupPolicy {
+  enabled: boolean;
+  retention: number;
+  intervalSecs: number;
+}
 
 export async function readWorkspace(path: string): Promise<FileNode[]> {
   return invoke("read_workspace", { path });
@@ -14,13 +20,15 @@ export async function readTextFile(path: string): Promise<TextDocument> {
 export async function writeTextFile(
   path: string,
   content: string,
-  expected?: { modifiedMs: number; size: number }
+  expected?: { modifiedMs: number; size: number },
+  backupPolicy?: BackupPolicy
 ): Promise<SaveResult> {
   return invoke("write_text_file", {
     path,
     content,
     expectedModifiedMs: expected?.modifiedMs,
-    expectedSize: expected?.size
+    expectedSize: expected?.size,
+    backupPolicy
   });
 }
 
@@ -56,8 +64,16 @@ export async function readExportImage(path: string): Promise<number[]> {
   return invoke("read_export_image", { path });
 }
 
-export async function searchWorkspace(root: string, query: string): Promise<SearchResponse> {
-  return invoke("search_workspace", { root, query });
+export async function searchWorkspace(root: string, query: string, requestId?: string): Promise<SearchResponse> {
+  return invoke("search_workspace", { root, query, requestId });
+}
+
+export async function cancelSearch(requestId: string): Promise<void> {
+  try {
+    await invoke("cancel_search", { requestId });
+  } catch {
+    // Cancellation is best-effort and must never surface as a typing error.
+  }
 }
 
 export async function saveImage(workspace: string, fileName: string, bytes: number[]): Promise<string> {
@@ -128,6 +144,31 @@ export async function saveDocxAs(defaultPath?: string): Promise<string | null> {
     title: "导出 Word 文档",
     defaultPath,
     filters: [{ name: "Word 文档", extensions: ["docx"] }]
+  });
+  return result ?? null;
+}
+
+export async function storageInfo(): Promise<StorageInfo> {
+  return invoke("storage_info");
+}
+
+export async function logDiagnostic(level: "info" | "warn" | "error", event: string, detail?: string): Promise<void> {
+  try {
+    await invoke("log_diagnostic", { level, event, detail });
+  } catch {
+    // Diagnostics are best-effort and never block the writing flow.
+  }
+}
+
+export async function exportDiagnostics(destination: string): Promise<string> {
+  return invoke("export_diagnostics", { destination });
+}
+
+export async function saveDiagnosticsAs(defaultPath?: string): Promise<string | null> {
+  const result = await save({
+    title: "导出诊断日志",
+    defaultPath,
+    filters: [{ name: "日志", extensions: ["log", "txt"] }]
   });
   return result ?? null;
 }

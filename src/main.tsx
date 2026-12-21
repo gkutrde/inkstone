@@ -9,6 +9,7 @@ import {
   observeLongTasks,
   recordCommit
 } from "./lib/editorMetrics";
+import { logDiagnostic } from "./lib/api";
 
 try {
   const stored = JSON.parse(localStorage.getItem("inkstone.settings.v1") ?? "null") as { theme?: string } | null;
@@ -25,6 +26,15 @@ if ("__TAURI_INTERNALS__" in window && !("__PERF_FS" in window)) {
 
 installWindowProbe();
 observeLongTasks();
+
+if ("__TAURI_INTERNALS__" in window && !("__PERF_FS" in window)) {
+  window.addEventListener("error", (event) => {
+    void logDiagnostic("error", "renderer_error", event.error instanceof Error ? event.error.name : "unknown");
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    void logDiagnostic("error", "renderer_rejection", event.reason instanceof Error ? event.reason.name : "unknown");
+  });
+}
 
 const tree = (
   <React.StrictMode>
