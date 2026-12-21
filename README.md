@@ -1,14 +1,28 @@
 # Inkstone
 
-> **v0.1.5：增强数据保护与保存可靠性的 Windows Markdown 工作台。** 覆盖另存为冲突、可见正文替换、系统关闭、自动保存重试与 IME 守卫。验证与限制见 [发行记录](docs/RELEASE-0.1.5.md)。
+> **当前开发分支：恢复与导出硬化 · 青花 / 墨玉双境主题。** 在 v0.1.8 的基础上，本分支补齐恢复仓、版本备份、诊断、搜索预算、Mermaid / 公式 / PDF 导出，并完成青花瓷盘主标与可持久化的日 / 夜双主题。公开发行包以 GitHub Releases 的实际版本为准。
 
 一个用 Rust 与 Tauri 构建的本地优先 Markdown 写作工作台。界面与交互为原创实现，不复刻 Typora 的品牌、主题或专有资源。
 
 > A local-first Markdown writing studio for Windows, built with Tauri 2, React 19, Rust and native Acrylic glass.
 
-![Inkstone v0.1.3 生产前端截图（浏览器验收，IPC 使用测试替身）](docs/v0.1.3-editor-paper.png)
+| 青花 · 日间（默认） | 墨玉 · 夜间 |
+| --- | --- |
+| ![青花日间：瓷白浮页、钴蓝强调与宋体编辑器](docs/theme-cobalt-day.png) | ![墨玉夜间：墨绿稿纸、玉色强调与暖金作者印](docs/theme-jade-night.png) |
 
-[下载 Windows 安装包](https://github.com/gkutrde/inkstone/releases/latest) · [设计文档](DESIGN.md) · [MIT License](LICENSE.txt)
+两张截图均由真实生产前端在 1440 × 900 下渲染。主标为青花瓷盘，并已统一到应用内顶栏、favicon、主程序、NSIS 安装器与卸载器。
+
+[下载 Windows 安装包](https://github.com/gkutrde/inkstone/releases/latest) · [设计文档](DESIGN.md) · [更新日志](CHANGELOG.md) · [MIT License](LICENSE.txt)
+
+## 青花 / 墨玉 · 双境主题
+
+- **青花是默认日间主题**：瓷白浮页放在浅蓝釉色桌面上，钴蓝只强调导航、当前稿与重点句；正文回到宋体、标题用华文中宋，界面保留清晰的无衬线控件。
+- **墨玉是夜间主题**：一次点击顶栏月亮即进入墨绿近黑的夜读稿纸，翡翠玉色接管强调，少量暖金留给作者小印与提示。再点太阳回到青花。
+- **同一套应用，只换材质与光**：欢迎页、侧栏、标签、工具栏、编辑器、大纲、设置面板、命令浮层、源码模式与 HTML 导出都跟随主题；布局、文稿、光标与操作不变。
+- **可记忆、可迁移**：所选主题写入既有本机设置，重启保持；旧的暖色设置自动迁到青花。顶栏与设置只提供青花 / 墨玉两套主题。
+- **统一的青花主标**：母版为 [inkstone-icon-source.svg](src-tauri/icons/inkstone-icon-source.svg)，应用内与 favicon 使用同源 [brand-mark.svg](src/assets/brand-mark.svg)。Tauri 已生成 Windows PNG / ICO / MSIX、macOS、iOS、Android 图标；NSIS 的安装器、主程序、卸载器均指向同一枚青花图标。
+
+实现规则与主题令牌见 [设计规范](DESIGN.md)，本轮变更与验证记录见 [更新日志](CHANGELOG.md)。
 
 ## 下载
 
@@ -30,7 +44,9 @@
 - 引用式链接/图片及定义保留，图片缩放通过独立 HTML 比例属性持久化
 - YAML / TOML 前言富文本保护、文档目录相对图片、数字 alt 保留
 - HTML 导出经 DOMPurify 清洗并带禁止脚本 CSP
-- 浅色 / 暖色 / 深色三种主题，字号与版心宽度可调
+- **青花（默认日间）/ 墨玉（夜间）双主题**：顶栏一键切换并持久化；瓷白浮页与墨绿夜读稿纸共用同一布局、组件与操作，旧暖色设置自动迁到青花
+- 主题贯穿欢迎页、编辑器、大纲、设置、源码语法色、原生窗口玻璃染色与 HTML 导出；字号与版心宽度可调
+- **青花瓷盘主标**：应用内顶栏、favicon、Tauri 全平台打包图标以及 NSIS 安装器 / 卸载器统一使用新标识
 - 无边框一体化窗口、可拖动玻璃标题栏、原生 Acrylic/Mica 背景与 16px 原生圆角；透明模式可读性已单独调校
 - DOCX、HTML、Markdown 副本导出；通过系统打印窗口另存 PDF
 - DOCX 支持标题、列表、表格、代码、链接、原生公式及本地图片嵌入；SVG 与 WebP 在本地光栅化为 PNG 后嵌入
@@ -110,6 +126,8 @@ Windows release 构建可使用仓库中的 `build-app.cmd`（需要 Rust MSVC �
 - `src/components/SourceEditor.tsx`：CodeMirror Markdown 源码编辑器
 - `src/components/Sidebar.tsx`：文件树与全文搜索
 - `src/styles.css`：原创视觉系统、商业组件、抽屉与打印样式
+- `src/daynight.css`：青花日间 / 墨玉夜间双主题令牌、纸面、阅读排版与源码阅读配色
+- `src/assets/brand-mark.svg`：应用内青花主标（与 `src-tauri/icons/inkstone-icon-source.svg` 同源）
 - `src/components/CommandCenter.tsx`：模糊搜索、最近命令与键盘执行
 - `src/lib/useModalA11y.ts`：弹层焦点圈、Escape、焦点返回与快捷键隔离
 - `src/lib/metrics.ts`：轻量大纲与统计

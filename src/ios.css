@@ -181,7 +181,7 @@ html[data-desktop-frame="true"] .app-header {
 }
 html[data-desktop-frame="true"] .app-header::before { content: none; }
 .brand-block { gap: 10px; padding: 0 18px; }
-.brand-mark { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0, 122, 255, .18); }
+.brand-mark { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; box-shadow: 0 4px 12px rgba(37, 92, 169, .22); }
 .brand-copy { flex-direction: column; align-items: flex-start; }
 .brand-copy strong { font-size: 17px; font-weight: 680; letter-spacing: -.035em; }
 .brand-copy span { display: block; margin-top: 1px; font-size: 11px; color: var(--ink-3); letter-spacing: 0; }

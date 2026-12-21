@@ -259,11 +259,11 @@
       "passed": true
     },
     {
-      "name": "render theme sepia",
+      "name": "render theme night",
       "passed": true
     },
     {
-      "name": "render theme night",
+      "name": "legacy sepia settings migrate to 青花 day theme",
       "passed": true
     },
     {

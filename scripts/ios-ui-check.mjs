@@ -35,11 +35,12 @@ try {
   const { default: ToastNotification } = await server.ssrLoadModule('/src/components/ToastNotification.tsx');
   const { extractOutline, countText } = await server.ssrLoadModule('/src/lib/metrics.ts');
   const { splitFrontmatter, restoreFrontmatter } = await server.ssrLoadModule('/src/lib/frontmatter.ts');
-  const { loadDrafts, persistDrafts } = await server.ssrLoadModule('/src/lib/drafts.ts');
+  const { loadDrafts, persistDraftsBestEffortSync } = await server.ssrLoadModule('/src/lib/drafts.ts');
   const css = await readFile(path.join(root, 'src/ios.css'), 'utf8');
   const editorCss = await readFile(path.join(root, 'src/styles.css'), 'utf8');
   const appSource = await readFile(path.join(root, 'src/App.tsx'), 'utf8');
   const brand = await readFile(path.join(root, 'src/assets/brand-mark.svg'), 'utf8');
+  const dayNightCss = await readFile(path.join(root, 'src/daynight.css'), 'utf8');
 
   const welcome = renderToString(React.createElement(App));
   check('welcome heading and actionable starter', () => {
@@ -59,7 +60,7 @@ try {
   check('theme and editor controls expose selected states', () => {
     assert.ok(appSource.includes('aria-pressed={settings.theme === theme}'));
     assert.ok(appSource.includes('aria-pressed={activeTab.mode === "source"}'));
-    assert.equal((appSource.match(/role="switch"/g) ?? []).length, 2);
+    assert.equal((appSource.match(/role="switch"/g) ?? []).length, 3);
   });
 
   for (const [name, Icon] of Object.entries(icons).filter(([, value]) => typeof value === 'function')) {
@@ -82,12 +83,15 @@ try {
     assert.ok(html.includes('aria-label="分享"'));
   });
 
-  for (const theme of ['paper', 'sepia', 'night']) {
+  for (const theme of ['paper', 'night']) {
     store.clear();
     localStorage.setItem('inkstone.settings.v1', JSON.stringify({ theme, showSidebar: true }));
     const html = renderToString(React.createElement(App));
     check('render theme ' + theme, () => assert.ok(html.includes('data-theme="' + theme + '"')));
   }
+  store.clear();
+  localStorage.setItem('inkstone.settings.v1', JSON.stringify({ theme: 'sepia', showSidebar: true }));
+  check('legacy sepia settings migrate to 青花 day theme', () => assert.ok(renderToString(React.createElement(App)).includes('data-theme="paper"')));
   store.clear();
   window.innerWidth = 390;
   localStorage.setItem('inkstone.settings.v1', JSON.stringify({ showSidebar: false, showOutline: false }));
@@ -165,6 +169,7 @@ try {
     assert.ok(css.includes('.app.reduce-transparency'));
     assert.ok(css.includes('.app.is-focus .document-toolbar'));
     assert.ok(!css.includes('@import'));
+    for (const token of ['html[data-theme="paper"]', 'html[data-theme="night"]', '--dn-paper-bg', '--dn-primary', 'font-family: var(--font-reading)']) assert.ok(dayNightCss.includes(token), token);
   });
   check('Liquid Glass and iOS motion state contracts', () => {
     for (const token of ['--glass-chrome', '--glass-panel', '--spring', 'ios-dialog-in', 'ios-dialog-out', 'ios-pop-out', 'ios-toast-out', 'data-state="closing"']) assert.ok(css.includes(token), token);
@@ -177,6 +182,7 @@ try {
   });
   check('app artwork is local SVG without executable or remote assets', () => {
     assert.ok(brand.includes('viewBox="0 0 128 128"'));
+    assert.ok(brand.includes('id="cobaltRim"') && brand.includes('id="brush"') && brand.includes('aria-label="Inkstone 青花瓷盘标识"'));
     assert.ok(!/<(?:script|image|foreignObject)\b/i.test(brand));
     assert.ok(!/href=["']https?:/i.test(brand));
   });
@@ -210,7 +216,7 @@ try {
     const markdown = '---\r\ntitle: 日常\r\n---\r\n\r\n# 正文\r\n';
     const split = splitFrontmatter(markdown);
     assert.equal(restoreFrontmatter(split.prefix, split.body), markdown);
-    assert.equal(persistDrafts([{ ...draft, savedContent: '\u0000' }]), true);
+    assert.equal(persistDraftsBestEffortSync([{ ...draft, savedContent: '\u0000' }]), true);
     assert.equal(loadDrafts()[0].content, draft.content);
     assert.ok(countText('今天是美好的一天。').words > 0);
   });

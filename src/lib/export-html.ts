@@ -16,9 +16,9 @@ interface Palette {
 }
 
 const palettes: Record<ThemeName, Palette> = {
-  paper: { background: "#faf8f2", ink: "#20231e", muted: "#77796f", rule: "#ddd8ca", accent: "#a84434" },
+  paper: { background: "#ffffff", ink: "#293e57", muted: "#536b86", rule: "#d7e3f0", accent: "#255ca9" },
   sepia: { background: "#f2e7cf", ink: "#3e3424", muted: "#88745b", rule: "#d8c5a3", accent: "#9b452f" },
-  night: { background: "#171c19", ink: "#e7e5dc", muted: "#909a92", rule: "#303a32", accent: "#d2745d" }
+  night: { background: "#11231e", ink: "#cbd8d0", muted: "#8ca399", rule: "#29483e", accent: "#8ce8c7" }
 };
 
 const SANITIZE_TAGS = ["script", "iframe", "object", "embed", "form"];
@@ -131,10 +131,10 @@ function wrapStandaloneHtml(title: string, body: string, sourcePath: string | nu
     "a { color: " + palette.accent + "; text-underline-offset: .18em; }",
     "blockquote { margin: 1.6em 0; padding: .1em 0 .1em 1.2em; border-left: 2px solid " + palette.accent + "; color: " + palette.muted + "; }",
     "code { font-family: 'Cascadia Code', Consolas, monospace; font-size: .88em; background: rgba(127,127,127,.12); padding: .15em .35em; border-radius: 3px; }",
-    "pre { background: #18211d; color: #e9e5da; padding: 1.1em 1.25em; overflow: auto; line-height: 1.55; }",
+    "pre { background: " + (theme === "night" ? "#0a1814" : theme === "sepia" ? "#262117" : "#132c4c") + "; color: " + (theme === "night" ? "#dcece4" : theme === "sepia" ? "#efe4cc" : "#eef5ff") + "; padding: 1.1em 1.25em; overflow: auto; line-height: 1.55; }",
     "pre code { background: none; padding: 0; color: inherit; }",
     "img { max-width: 100%; height: auto; display: block; margin: 1.8em auto; }",
-    ".mermaid-diagram { margin: 1.8em 0; padding: 18px; border: 1px solid " + palette.rule + "; border-radius: 10px; background: " + (theme === "night" ? "#1c1c1e" : "#ffffff") + "; overflow-x: auto; text-align: center; }",
+    ".mermaid-diagram { margin: 1.8em 0; padding: 18px; border: 1px solid " + palette.rule + "; border-radius: 10px; background: " + (theme === "night" ? "#142a23" : "#ffffff") + "; overflow-x: auto; text-align: center; }",
     ".mermaid-diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }",
     ".mermaid-diagram.mermaid-error { text-align: left; }",
     ".mermaid-diagram.mermaid-error p { color: " + palette.accent + "; font-size: .86em; margin: .7em 0 0; }",

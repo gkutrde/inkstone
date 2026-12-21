@@ -140,7 +140,8 @@ function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaultSettings;
-    return { ...defaultSettings, ...(JSON.parse(raw) as Partial<Settings>) };
+    const parsed = JSON.parse(raw) as Partial<Settings>;
+    return { ...defaultSettings, ...parsed, theme: parsed.theme === "night" ? "night" : "paper" };
   } catch {
     return defaultSettings;
   }
@@ -203,9 +204,8 @@ function escapeRegExp(value: string): string {
 }
 
 function themeName(theme: ThemeName): string {
-  if (theme === "night") return "深色";
-  if (theme === "sepia") return "暖色";
-  return "浅色";
+  if (theme === "night") return "墨玉";
+  return "青花";
 }
 
 function themeIcon(theme: ThemeName) {
@@ -213,9 +213,7 @@ function themeIcon(theme: ThemeName) {
 }
 
 function nextTheme(theme: ThemeName): ThemeName {
-  if (theme === "paper") return "sepia";
-  if (theme === "sepia") return "night";
-  return "paper";
+  return theme === "night" ? "paper" : "night";
 }
 
 function formatBytes(value: number): string {
@@ -1944,7 +1942,7 @@ export default function App() {
       label: "切换主题",
       description: "当前为" + themeName(settings.theme) + "，切换到下一套主题",
       section: "视图",
-      keywords: "theme paper sepia night dark 主题 夜间 旧纸",
+      keywords: "theme paper night cobalt jade 青花 墨玉 主题 日间 夜间",
       icon: themeIcon(settings.theme),
       run: () => patchSettings({ theme: nextTheme(settings.theme) })
     },
@@ -2101,7 +2099,7 @@ export default function App() {
                 <div className="popover-title">偏好设置</div>
                 <span className="settings-label">主题</span>
                 <div className="theme-options">
-                  {(["paper", "sepia", "night"] as ThemeName[]).map((theme) => (
+                  {(["paper", "night"] as ThemeName[]).map((theme) => (
                     <button
                       key={theme}
                       className={"theme-option" + (settings.theme === theme ? " is-active" : "")}
