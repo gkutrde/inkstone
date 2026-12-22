@@ -3,7 +3,7 @@ import { indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/comm
 import { language as activeLanguage, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
-import { keymap, type EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 
 /** Keep CodeMirror's existing lazy language loading unchanged. */
 export const codeLanguages = languages;
@@ -77,6 +77,8 @@ function insertCppNewline(view: EditorView): boolean {
 }
 
 export const codeEditingExtensions: Extension[] = [
+  // Fenced code on the page wraps like prose; no hidden horizontal tail in the paper column.
+  EditorView.lineWrapping,
   // Keep closeBrackets(), but remove every completion path: typing popups,
   // explicit Ctrl-Space completion and completion keymap Enter/Tab handling.
   Prec.highest(autocompletion({

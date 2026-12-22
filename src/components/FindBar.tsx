@@ -62,13 +62,13 @@ export default function FindBar({
           }}
         />
         <span className="find-count" aria-live="polite">{query ? matchCount + " 处" : "—"}</span>
-        <button className="icon-button quiet" title="上一处 (Shift+Enter)" onClick={onPrevious}>
+        <button type="button" className="icon-button quiet" title="上一处 (Shift+Enter)" aria-label="上一处" onClick={onPrevious}>
           <ArrowUp size={15} />
         </button>
-        <button className="icon-button quiet" title="下一处 (Enter)" onClick={onNext}>
+        <button type="button" className="icon-button quiet" title="下一处 (Enter)" aria-label="下一处" onClick={onNext}>
           <ArrowDown size={15} />
         </button>
-        <button className="icon-button quiet" title="关闭 (Esc)" onClick={requestClose}>
+        <button type="button" className="icon-button quiet" title="关闭 (Esc)" aria-label="关闭查找" onClick={requestClose}>
           <X size={15} />
         </button>
       </div>
@@ -91,10 +91,10 @@ export default function FindBar({
             }
           }}
         />
-        <button className="text-button compact" onClick={onReplaceCurrent} disabled={!query}>
+        <button type="button" className="text-button compact" onClick={onReplaceCurrent} disabled={!query}>
           <Replace size={14} /> 替换
         </button>
-        <button className="text-button compact" onClick={onReplaceAll} disabled={!query}>
+        <button type="button" className="text-button compact" onClick={onReplaceAll} disabled={!query}>
           <Replace size={14} /> 全部替换
         </button>
       </div>

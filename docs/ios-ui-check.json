@@ -1,5 +1,5 @@
 {
-  "passed": 81,
+  "passed": 82,
   "failed": 0,
   "checks": [
     {
@@ -271,7 +271,7 @@
       "passed": true
     },
     {
-      "name": "persisted source draft restores tab and editor shell",
+      "name": "persisted source draft restores tab and lazy editor shell",
       "passed": true
     },
     {
@@ -303,7 +303,11 @@
       "passed": true
     },
     {
-      "name": "Liquid Glass and iOS motion state contracts",
+      "name": "R4 overlay token aliases and motion lifecycle contracts",
+      "passed": true
+    },
+    {
+      "name": "R4 theme token relations, surface opacity and text contrast (tokens.css)",
       "passed": true
     },
     {

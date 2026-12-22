@@ -4,16 +4,91 @@ import {
   useImperativeHandle,
   useRef
 } from "react";
-import { basicSetup } from "codemirror";
 import { EditorState, Compartment } from "@codemirror/state";
-import { EditorView, keymap, placeholder as codePlaceholder } from "@codemirror/view";
-import { defaultKeymap, historyKeymap, indentWithTab, redo as historyRedo, undo as historyUndo } from "@codemirror/commands";
+import type { Extension } from "@codemirror/state";
+import {
+  EditorView,
+  keymap,
+  placeholder as codePlaceholder,
+  lineNumbers,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  drawSelection,
+  dropCursor,
+  rectangularSelection,
+  crosshairCursor,
+  highlightActiveLine
+} from "@codemirror/view";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo as historyRedo,
+  undo as historyUndo
+} from "@codemirror/commands";
+import {
+  foldGutter,
+  indentOnInput,
+  syntaxHighlighting,
+  defaultHighlightStyle,
+  bracketMatching,
+  foldKeymap
+} from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
-import { searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { lintKeymap } from "@codemirror/lint";
 import type { ThemeName } from "../types";
 import { sourceCodeTheme } from "../lib/codeTheme";
 import { markInputStart, sinceModeSwitch } from "../lib/editorMetrics";
 import { codeEditingExtensions, codeLanguages } from "../lib/codeEditing";
+
+/** Crisp vector chevron in its own fixed-width gutter column (never text glyph "⌄"/"›"). */
+function foldMarkerDOM(open: boolean): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "cm-fold-chevron";
+  el.dataset.foldState = open ? "open" : "closed";
+  el.title = open ? "Fold line" : "Unfold line";
+  el.innerHTML =
+    '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M3.25 4.5L6 7.25 8.75 4.5"/></svg>';
+  return el;
+}
+
+/**
+ * Same extensions, order and keymaps as basicSetup (CodeMirror documents expanding it
+ * to configure foldGutter), with only foldGutter's markerDOM customized.
+ */
+const sourceSetup: Extension = [
+  lineNumbers(),
+  highlightActiveLineGutter(),
+  highlightSpecialChars(),
+  history(),
+  foldGutter({ markerDOM: foldMarkerDOM }),
+  drawSelection(),
+  dropCursor(),
+  EditorState.allowMultipleSelections.of(true),
+  indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+  bracketMatching(),
+  closeBrackets(),
+  autocompletion(),
+  rectangularSelection(),
+  crosshairCursor(),
+  highlightActiveLine(),
+  highlightSelectionMatches(),
+  keymap.of([
+    ...closeBracketsKeymap,
+    ...defaultKeymap,
+    ...searchKeymap,
+    ...historyKeymap,
+    ...foldKeymap,
+    ...completionKeymap,
+    ...lintKeymap
+  ])
+];
 
 export interface SourceEditorHandle {
   getMarkdown: () => string | null;
@@ -36,63 +111,102 @@ interface SourceEditorProps {
   onReady?: () => void;
 }
 
-function lightTheme(fontSize: number) {
+function sourceEditorTheme(fontSize: number, dark: boolean) {
+  const selectionBg = dark
+    ? "var(--source-selection-bg, rgba(157, 185, 213, 0.22))"
+    : "var(--source-selection-bg, rgba(44, 91, 132, 0.18))";
   return EditorView.theme(
     {
       "&": {
         height: "100%",
-        backgroundColor: "transparent",
-        color: "var(--ink)",
-        fontSize: fontSize + "px"
+        backgroundColor: "var(--bg-paper)",
+        color: "var(--syntax-fg, var(--text-primary))",
+        fontFamily: "var(--font-mono)",
+        fontSize: fontSize + "px",
+        lineHeight: "1.75"
       },
       ".cm-scroller": {
         fontFamily: "var(--font-mono)",
+        fontSize: "inherit",
         lineHeight: "1.75",
         overflow: "auto"
       },
       ".cm-content": {
         padding: "48px 0 120px",
+        fontFamily: "var(--font-mono)",
+        fontSize: "inherit",
+        lineHeight: "inherit",
         caretColor: "var(--accent)"
       },
-      ".cm-line": { padding: "0 16px" },
+      ".cm-line": {
+        margin: "0",
+        padding: "0 0 0 4px",
+        minHeight: "1.75em",
+        fontFamily: "var(--font-mono)",
+        fontSize: "inherit",
+        lineHeight: "inherit"
+      },
       ".cm-gutters": {
+        backgroundColor: "var(--bg-paper)",
+        color: "var(--text-tertiary)",
+        border: "none",
+        fontFamily: "var(--font-mono)",
+        fontSize: "inherit",
+        lineHeight: "inherit"
+      },
+      ".cm-gutterElement": {
         backgroundColor: "transparent",
-        color: "var(--muted)",
-        border: "none"
+        fontFamily: "var(--font-mono)"
       },
-      ".cm-activeLine": { backgroundColor: "rgba(127, 127, 127, .055)" },
-      ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--accent)" },
-      ".cm-selectionBackground, ::selection": {
-        backgroundColor: "var(--selection) !important"
+      ".cm-lineNumbers .cm-gutterElement": {
+        minWidth: "40px",
+        padding: "0 10px 0 8px",
+        textAlign: "right",
+        color: "var(--text-tertiary)",
+        fontSize: "0.84em"
       },
-      ".cm-cursor": { borderLeftColor: "var(--accent)" }
+      ".cm-foldGutter": {
+        width: "20px",
+        minWidth: "20px"
+      },
+      ".cm-foldGutter .cm-gutterElement": {
+        padding: "0",
+        textAlign: "center",
+        backgroundColor: "transparent"
+      },
+      ".cm-activeLine": { backgroundColor: "var(--bg-subtle)" },
+      ".cm-activeLineGutter": {
+        backgroundColor: "transparent",
+        color: "var(--text-primary)",
+        fontWeight: "600",
+        boxShadow: "none"
+      },
+      ".cm-selectionBackground": { backgroundColor: selectionBg + " !important" },
+      ".cm-content ::selection": { backgroundColor: selectionBg + " !important" },
+      ".cm-cursor": { borderLeft: "2px solid var(--accent)", marginLeft: "-1px" },
+      ".cm-dropCursor": { borderLeftColor: "var(--accent)" },
+      ".cm-placeholder": { color: "var(--text-tertiary)", opacity: "0.72" },
+      ".cm-tooltip": {
+        backgroundColor: "var(--bg-popover)",
+        color: "var(--text-primary)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "8px"
+      },
+      ".cm-panels": {
+        backgroundColor: "var(--bg-popover)",
+        color: "var(--text-primary)"
+      }
     },
-    { dark: false }
+    { dark }
   );
 }
 
+function lightTheme(fontSize: number) {
+  return sourceEditorTheme(fontSize, false);
+}
+
 function nightTheme(fontSize: number) {
-  return EditorView.theme(
-    {
-      "&": { height: "100%", backgroundColor: "transparent", color: "var(--ink)", fontSize: fontSize + "px" },
-      ".cm-scroller": {
-        fontFamily: "var(--font-mono)",
-        lineHeight: "1.75",
-        overflow: "auto"
-      },
-      ".cm-content": {
-        padding: "48px 0 120px",
-        caretColor: "var(--accent)"
-      },
-      ".cm-line": { padding: "0 16px" },
-      ".cm-gutters": { backgroundColor: "transparent", color: "var(--muted)", border: "none" },
-      ".cm-activeLine": { backgroundColor: "rgba(127, 127, 127, .055)" },
-      ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--accent)" },
-      ".cm-selectionBackground, ::selection": { backgroundColor: "var(--selection) !important" },
-      ".cm-cursor": { borderLeftColor: "var(--accent)" }
-    },
-    { dark: true }
-  );
+  return sourceEditorTheme(fontSize, true);
 }
 
 const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
@@ -200,7 +314,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
       state: EditorState.create({
         doc: initialMarkdown,
         extensions: [
-          basicSetup,
+          sourceSetup,
           sourceCodeTheme,
           markdown({ codeLanguages }),
           ...codeEditingExtensions,

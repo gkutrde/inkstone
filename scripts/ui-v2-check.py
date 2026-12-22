@@ -11,13 +11,20 @@ args = parser.parse_args()
 OUT = args.out
 OUT.mkdir(parents=True, exist_ok=True)
 BASE = args.url
-MOCK = (Path(__file__).resolve().parent / "perf" / "tauri_mock.js").read_text(encoding="utf-8")
-report = {"shots": [], "console": [], "errors": []}
+MOCK = "window.__PERF_FS = {};\n" + (Path(__file__).resolve().parent / "perf" / "tauri_mock.js").read_text(encoding="utf-8")
+report = {"shots": [], "shotThemes": {}, "console": [], "errors": []}
 
 def shot(page, name):
     p = OUT / f"{name}.png"
     page.screenshot(path=str(p))
     report["shots"].append(name)
+    report["shotThemes"][name] = page.evaluate("() => document.documentElement.dataset.theme || document.querySelector('.app')?.dataset.theme")
+
+def assert_theme(page, expected):
+    # R4 nextTheme is a two-state paper <-> night cycle; legacy sepia migrates to paper.
+    page.wait_for_selector(f'html[data-theme="{expected}"]', timeout=5000)
+    app_theme = page.locator(".app.studio-r3").first.get_attribute("data-theme")
+    assert app_theme == expected, f"html 与 .app 主题不一致：html={expected}, .app={app_theme}"
 
 def typ(page, text):
     page.keyboard.type(text, delay=22)
@@ -74,22 +81,28 @@ with sync_playwright() as pw:
     page.keyboard.press("Escape"); page.wait_for_timeout(200)
 
     page.locator("button[title^='切换主题']").click(); page.wait_for_timeout(500)
-    shot(page, "06-sepia")
+    assert_theme(page, "night")
+    shot(page, "06-night")
     page.locator("button[title^='切换主题']").click(); page.wait_for_timeout(500)
-    shot(page, "07-night")
+    assert_theme(page, "paper")
+    shot(page, "07-paper")
     page.locator("button[title^='切换主题']").click(); page.wait_for_timeout(400)
+    assert_theme(page, "night")
 
     page.locator(".mode-switch button").nth(1).click()
     page.wait_for_selector(".cm-editor", timeout=20000); page.wait_for_timeout(900)
-    shot(page, "08-source")
+    assert_theme(page, "night")
+    shot(page, "08-source-night")
     page.locator(".mode-switch button").nth(0).click()
     page.wait_for_selector(".milkdown .ProseMirror", timeout=20000); page.wait_for_timeout(900)
 
     page.keyboard.press("Control+f"); page.wait_for_timeout(350)
-    shot(page, "09-find"); page.keyboard.press("Escape")
+    assert_theme(page, "night")
+    shot(page, "09-find-night"); page.keyboard.press("Escape")
 
     page.keyboard.press("Control+Shift+d"); page.wait_for_timeout(600)
-    shot(page, "10-focus")
+    assert_theme(page, "night")
+    shot(page, "10-focus-night")
     page.keyboard.press("Control+Shift+d"); page.wait_for_timeout(400)
 
     m = browser.new_context(viewport={"width": 420, "height": 860}, device_scale_factor=2)
@@ -100,10 +113,10 @@ with sync_playwright() as pw:
 
     page.set_viewport_size({"width": 1280, "height": 800})
     page.wait_for_timeout(350)
-    shot(page, "12-laptop-editor")
+    shot(page, "12-laptop-editor-night")
     page.set_viewport_size({"width": 980, "height": 640})
     page.wait_for_timeout(350)
-    shot(page, "13-compact-editor")
+    shot(page, "13-compact-editor-night")
 
     browser.close()
 

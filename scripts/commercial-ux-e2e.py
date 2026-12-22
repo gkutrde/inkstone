@@ -76,7 +76,7 @@ def main() -> int:
         page.wait_for_selector(".settings-popover")
         page.wait_for_timeout(100)
         assert page.evaluate("() => !!document.activeElement.closest('.settings-popover')")
-        assert page.evaluate("() => document.activeElement.innerText === '青花'")
+        assert page.evaluate("""() => { const pop = document.querySelector('.settings-popover'); const focusable = Array.from(pop.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])")).filter(el => el.getClientRects().length > 0); return focusable.length > 0 && document.activeElement === focusable[0]; }""")
         page.keyboard.press("Shift+Tab")
         assert page.evaluate("""() => {
           const pop = document.querySelector('.settings-popover');
@@ -85,7 +85,7 @@ def main() -> int:
           return focusable.length > 1 && document.activeElement === focusable[focusable.length - 1];
         }""")
         page.keyboard.press("Tab")
-        assert page.evaluate("() => document.activeElement.innerText === '青花'")
+        assert page.evaluate("""() => { const pop = document.querySelector('.settings-popover'); const focusable = Array.from(pop.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])")).filter(el => el.getClientRects().length > 0); return focusable.length > 0 && document.activeElement === focusable[0]; }""")
         page.screenshot(path=str(args.out / "03-settings-focus.png"))
         page.keyboard.press("Escape")
         page.wait_for_selector(".settings-popover", state="detached", timeout=2000)

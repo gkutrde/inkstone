@@ -136,7 +136,7 @@ def main():
         page.get_by_label("查找内容").fill("正文里的")
         page.wait_for_timeout(200)
         check("rich_find_matches_across_inline_marks", page.locator(".find-count").inner_text() == "1 处", page.locator(".find-count").inner_text())
-        page.get_by_role("button", name="下一处 (Enter)").click()
+        page.get_by_role("button", name="下一处", exact=True).click()
         in_find_bar = page.evaluate("() => Boolean(document.activeElement?.closest('.find-bar'))")
         check("rich_find_selection_keeps_focus_in_find_bar", in_find_bar, page.evaluate("() => document.activeElement?.outerHTML"))
         page.keyboard.press("Control+f")

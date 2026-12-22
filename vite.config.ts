@@ -23,6 +23,14 @@ export default defineConfig({
       "@milkdown/crepe/feature/toolbar"
     ]
   },
+  // Production keeps pure dynamic import boundaries (RichEditor and SourceEditor).
+  // Do not force CodeMirror/Milkdown or React into vendor chunks: the rich editor
+  // shares CodeMirror asynchronously and manual grouping there risks TDZ cycles.
+  // 800 kB covers the known offline editor chunk (measured ~761 kB raw); the entry
+  // and source editor stay below it after the lazy-import split.
+  build: {
+    chunkSizeWarningLimit: 800
+  },
   clearScreen: false,
   server: {
     port: 1420,
