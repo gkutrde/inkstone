@@ -40,6 +40,10 @@ interface SidebarProps {
   onTrash: (node: FileNode) => void;
   onReveal: (node: FileNode) => void;
   onClose: () => void;
+  recent?: { path: string; name: string; at: number }[];
+  onOpenRecent?: (path: string) => void;
+  recoveryCount?: number | null;
+  onOpenRecovery?: () => void;
 }
 
 interface MenuState {
@@ -150,7 +154,11 @@ export default function Sidebar({
   onRename,
   onTrash,
   onReveal,
-  onClose
+  onClose,
+  recent,
+  onOpenRecent,
+  recoveryCount,
+  onOpenRecovery
 }: SidebarProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
@@ -351,26 +359,25 @@ export default function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-heading">
-        <div>
-          <span className="sidebar-kicker">你的写作空间</span>
-          <strong>我的文稿</strong>
-        </div>
+        <button
+          type="button"
+          className="sidebar-ws-trigger"
+          title={workspace ? "切换工作文件夹（当前：" + workspace + "）" : "打开文件夹"}
+          onClick={onOpenFolder}
+        >
+          {workspace ? <FolderOpen size={15} /> : <Folder size={15} />}
+          <strong title={workspace ?? undefined}>{workspace ? workspaceName : "我的文稿"}</strong>
+          <ChevronDown size={13} className="sidebar-ws-chevron" />
+        </button>
         <button className="icon-button quiet" title="收起侧栏" onClick={onClose}>
-          <PanelLeftClose size={18} />
+          <PanelLeftClose size={16} />
         </button>
       </div>
 
       <div className="sidebar-quick-actions">
-        <button className="sidebar-compose" onClick={onNewDocument}><Pencil size={17} /> 新建文稿</button>
-        <button className="sidebar-open" onClick={onPickFile}><FileText size={16} /> 打开文件 <kbd>Ctrl O</kbd></button>
+        <button className="sidebar-compose" onClick={onNewDocument}><Pencil size={15} /> 新建文稿</button>
+        <button className="sidebar-open" onClick={onPickFile} title="打开文件 (Ctrl+O)"><FileText size={15} /> 打开文件</button>
       </div>
-      {workspace && (
-        <div className="workspace-label">
-          <Folder size={21} />
-          <div><strong title={workspace}>{workspaceName}</strong><small>文件与灵感，都在这里</small></div>
-          <button className="icon-button quiet small" title="选择工作区" onClick={onOpenFolder}><ChevronRight size={14} /></button>
-        </div>
-      )}
 
       {workspace ? (
         <>
@@ -472,17 +479,50 @@ export default function Sidebar({
           </div>
         </>
       ) : (
-        <div className="sidebar-empty">
-          <div className="sidebar-empty-mark"><FolderOpen size={26} strokeWidth={1.4} /></div>
-          <h2>连接一个文件夹</h2>
-          <p>浏览、搜索并管理其中的 Markdown 文稿。</p>
-          <button className="primary-button" onClick={onOpenFolder}>选择文件夹</button>
+        <div className="sidebar-scroll">
+          <div className="sidebar-empty">
+            <div className="sidebar-empty-mark"><FolderOpen size={18} strokeWidth={1.5} /></div>
+            <h2>连接一个文件夹</h2>
+            <p>浏览、搜索并管理其中的 Markdown 文稿。</p>
+            <button className="primary-button" onClick={onOpenFolder}>选择文件夹</button>
+          </div>
+          {recent && recent.length > 0 && onOpenRecent && (
+            <div className="sidebar-recent">
+              <div className="tree-section-label">最近打开</div>
+              {recent.slice(0, 6).map((item) => (
+                <button
+                  key={item.path}
+                  type="button"
+                  className="sidebar-recent-item"
+                  title={item.path}
+                  onClick={() => onOpenRecent(item.path)}
+                >
+                  <FileText size={14} />
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
+      <button
+        type="button"
+        className="recovery-entry"
+        title="查看本机恢复仓保护状态"
+        onClick={() => onOpenRecovery?.()}
+      >
+        <ShieldCheck size={14} />
+        <span className="recovery-entry-label">恢复仓保护</span>
+        {typeof recoveryCount === "number" && recoveryCount > 0 && (
+          <span className="recovery-count">{recoveryCount}</span>
+        )}
+        <span className="recovery-entry-hint">自动保存</span>
+      </button>
+
       <div className="sidebar-storage">
-        <ShieldCheck size={19} />
-        <div><strong>本地优先</strong><small>文稿与设置仅保存在本机</small></div>
+        <HardDrive size={13} />
+        <div><strong>本地存储 · 备份已开启</strong><small>文稿与设置仅保存在本机</small></div>
       </div>
 
       <div className="sidebar-footer">

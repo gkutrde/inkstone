@@ -1,4 +1,5 @@
 import { defaultHighlightStyle, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
 
 // Reuse CodeMirror's semantic tag assignments, but let CSS own their colors.
 // Unlike a fixed dark theme, this updates immediately for all three surfaces.
@@ -38,4 +39,27 @@ const sourceColors: Record<string, string> = {
   "#30a": "var(--syntax-keyword)",
   "#555": "var(--syntax-comment)"
 };
-export const sourceCodeTheme = themedHighlight("var(--syntax-fg)", sourceColors);
+
+/**
+ * One-sheet Markdown source palette. Markdown-specific tags are listed explicitly
+ * because defaultHighlightStyle leaves headings, emphasis and quotes colorless.
+ */
+const sourceStyle = HighlightStyle.define([
+  ...defaultHighlightStyle.specs.map((style) => ({
+    ...style,
+    ...(style.color ? { color: sourceColors[style.color] ?? "var(--syntax-fg)" } : {})
+  })),
+  {
+    tag: [tags.heading, tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6],
+    color: "var(--syntax-h)",
+    fontWeight: "600"
+  },
+  { tag: [tags.quote], color: "var(--syntax-quote)" },
+  { tag: [tags.monospace], color: "var(--syntax-code)" },
+  { tag: [tags.strong], color: "var(--syntax-strong)", fontWeight: "600" },
+  { tag: [tags.emphasis], color: "var(--syntax-em)", fontStyle: "italic" },
+  { tag: [tags.link, tags.url], color: "var(--syntax-link)" },
+  { tag: [tags.processingInstruction, tags.punctuation, tags.meta], color: "var(--syntax-mark)" }
+]);
+
+export const sourceCodeTheme = syntaxHighlighting(sourceStyle);

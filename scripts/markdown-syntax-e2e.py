@@ -316,7 +316,19 @@ def main() -> int:
 
         editor = page.locator(".milkdown .ProseMirror")
         editor.click()
-        page.keyboard.press("Control+End")
+        # Place the caret deterministically at the end of the document before pressing Enter.
+        # Native Ctrl+End in headless Chromium depends on scroll timing (baseline also split mid-document).
+        page.evaluate("""() => {
+          const pm = document.querySelector('.milkdown .ProseMirror');
+          const range = document.createRange();
+          range.selectNodeContents(pm);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          pm.focus();
+        }""")
+        page.wait_for_timeout(120)
         page.keyboard.press("Enter")
         page.keyboard.press("Enter")
         page.keyboard.type("roundtrip-serialization-marker")

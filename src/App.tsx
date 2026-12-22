@@ -1348,11 +1348,27 @@ export default function App() {
     showToast("已替换 1 处", "success");
   };
 
+  const [activeOutlineIndex, setActiveOutlineIndex] = useState(0);
+
   const jumpOutline = (item: OutlineItem, index: number) => {
     if (!activeTab) return;
+    setActiveOutlineIndex(index);
     if (activeTab.mode === "source") sourceRef.current?.scrollToLine(item.line);
     else richRef.current?.scrollToHeading(index);
   };
+
+  useEffect(() => {
+    setActiveOutlineIndex(0);
+  }, [activeTab?.id, activeTab?.mode]);
+
+  useEffect(() => {
+    if (!isDesktopRuntime()) return;
+    let alive = true;
+    void storageInfo()
+      .then((info) => { if (alive) setStorage(info); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) return;
@@ -1993,7 +2009,7 @@ export default function App() {
 
   return (
     <div
-      className={"app" + (focusMode ? " is-focus" : "") + (settings.reduceTransparency ? " reduce-transparency" : "")}
+      className={"app studio-r3" + (focusMode ? " is-focus" : "") + (settings.reduceTransparency ? " reduce-transparency" : "") + (settings.showSidebar && !sidebarDrawer && !focusMode ? " has-side-rail" : "")}
       data-theme={settings.theme}
     >
       <header className="app-header">
@@ -2004,28 +2020,78 @@ export default function App() {
             <span>让灵感，自在生长</span>
           </div>
         </div>
-        <div className="header-rule" />
         {!settings.showSidebar && (
           <button
-            className="icon-button quiet"
+            className="icon-button quiet studio-side-toggle"
             title="显示文件树"
             onClick={() => patchSettings({ showSidebar: true })}
           >
             <PanelLeft size={17} />
           </button>
         )}
-        <div className="header-document" onMouseDown={startWindowDrag} onDoubleClick={toggleWindowMaximize}>
-          <span>{activeTab?.name ?? "写作台"}</span>
-          <small>{workspace ? baseName(workspace) : "本地优先写作"}</small>
-        </div>
+        {tabs.length > 0 && (
+          <div className="tab-strip">
+            <div className="tabs-scroll" role="tablist" aria-label="打开的文稿">
+              {tabs.map((tab) => (
+                <div
+                  key={tab.id}
+                  id={"tab-" + tab.id}
+                  className={"tab-item" + (tab.id === activeId ? " is-active" : "")}
+                  role="tab"
+                  tabIndex={tab.id === activeId ? 0 : -1}
+                  aria-selected={tab.id === activeId}
+                  onClick={() => activateTab(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) void closeTab(tab.id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (isImeKeyEvent(event)) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      activateTab(tab.id);
+                    } else if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+                      event.preventDefault();
+                      const index = tabs.findIndex((item) => item.id === tab.id);
+                      let target = index;
+                      if (event.key === "ArrowLeft") target = Math.max(0, index - 1);
+                      if (event.key === "ArrowRight") target = Math.min(tabs.length - 1, index + 1);
+                      if (event.key === "Home") target = 0;
+                      if (event.key === "End") target = tabs.length - 1;
+                      activateTabAt(target);
+                    }
+                  }}
+                >
+                  <FileText size={14} />
+                  <span>{tab.name}</span>
+                  {isTabDirty(tab) && <i className="dirty-dot" title="未保存" />}
+                  <button
+                    type="button"
+                    className="tab-close"
+                    aria-label={"关闭 " + tab.name}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void closeTab(tab.id);
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button className="tab-new" title="新建文稿 (Ctrl+N)" onClick={newDocument}>
+              <FilePlus2 size={16} />
+            </button>
+          </div>
+        )}
+        <div className="header-drag-space" onMouseDown={startWindowDrag} onDoubleClick={toggleWindowMaximize} aria-hidden="true" />
         <button className="command-trigger" onClick={openCommandCenter} aria-label="打开命令中心">
           <CommandIcon size={15} />
           <span>搜索命令</span>
           <kbd>Ctrl K</kbd>
         </button>
         <div className="header-actions">
-          <button className="icon-button quiet" title="查找 (Ctrl+F)" onClick={openFind}>
-            <Search size={17} />
+          <button className="icon-button quiet" title="查找 (Ctrl+F)" onClick={openFind} disabled={!activeTab}>
+            <Search size={16} />
           </button>
           <button
             className="icon-button quiet"
@@ -2033,9 +2099,9 @@ export default function App() {
             onClick={() => void saveActive(false)}
             disabled={!activeTab || busy}
           >
-            <Save size={17} />
+            <Save size={16} />
           </button>
-          <div className="popover-anchor">
+          <div className="popover-anchor studio-export-anchor">
             <button
               className="icon-button quiet popover-trigger share-button"
               title="导出"
@@ -2048,7 +2114,7 @@ export default function App() {
               }}
               disabled={!activeTab || exporting}
             >
-              <Share size={17} /><span>导出</span>
+              <Share size={16} /><span>导出</span>
             </button>
             {exportPresence.present && (
               <div ref={exportMenuRef} className="popover export-menu" data-state={exportPresence.closing ? "closing" : "open"} id="export-menu" role="menu" aria-label="导出当前文稿" tabIndex={-1}>
@@ -2256,72 +2322,24 @@ export default function App() {
             onTrash={(node) => void removeNode(node)}
             onReveal={(node) => void revealInExplorer(node.path)}
             onClose={() => patchSettings({ showSidebar: false })}
+            recent={recent}
+            onOpenRecent={(path) => void openDocument(path)}
+            recoveryCount={storage?.recovery.count ?? null}
+            onOpenRecovery={() => {
+              if (storage?.recovery.directory) openStorageFolder(storage.recovery.directory);
+              else setSettingsOpen(true);
+            }}
           />
         )}
 
         <main className="main-column">
-          {tabs.length > 0 && (
-            <div className="tab-strip">
-              <div className="tabs-scroll" role="tablist" aria-label="打开的文稿">
-                {tabs.map((tab) => (
-                  <div
-                    key={tab.id}
-                    id={"tab-" + tab.id}
-                    className={"tab-item" + (tab.id === activeId ? " is-active" : "")}
-                    role="tab"
-                    tabIndex={tab.id === activeId ? 0 : -1}
-                    aria-selected={tab.id === activeId}
-                    onClick={() => activateTab(tab.id)}
-                    onAuxClick={(event) => {
-                      if (event.button === 1) void closeTab(tab.id);
-                    }}
-                    onKeyDown={(event) => {
-                      if (isImeKeyEvent(event)) return;
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        activateTab(tab.id);
-                      } else if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-                        event.preventDefault();
-                        const index = tabs.findIndex((item) => item.id === tab.id);
-                        let target = index;
-                        if (event.key === "ArrowLeft") target = Math.max(0, index - 1);
-                        if (event.key === "ArrowRight") target = Math.min(tabs.length - 1, index + 1);
-                        if (event.key === "Home") target = 0;
-                        if (event.key === "End") target = tabs.length - 1;
-                        activateTabAt(target);
-                      }
-                    }}
-                  >
-                    <FileText size={14} />
-                    <span>{tab.name}</span>
-                    {isTabDirty(tab) && <i className="dirty-dot" title="未保存" />}
-                    <button
-                      type="button"
-                      className="tab-close"
-                      aria-label={"关闭 " + tab.name}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void closeTab(tab.id);
-                      }}
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <button className="tab-new" title="新建文稿 (Ctrl+N)" onClick={newDocument}>
-                <FilePlus2 size={16} />
-              </button>
-            </div>
-          )}
-
           {activeTab ? (
             <>
               <div className="document-toolbar">
                 <div className="mode-switch" data-mode={activeTab.mode} role="group" aria-label="编辑模式">
-                  <button
-                    className={activeTab.mode === "rich" ? "is-active" : ""}
-                    aria-pressed={activeTab.mode === "rich"}
+                    <button
+                      className={activeTab.mode === "rich" ? "is-active" : ""}
+                      aria-pressed={activeTab.mode === "rich"}
                     onClick={() => setMode("rich")}
                     title="所见即所得编辑"
                   >
@@ -2370,9 +2388,6 @@ export default function App() {
                     onClick={() => applyHistory("redo")}
                   >
                     <Redo2 size={16} />
-                  </button>
-                  <button className="icon-button quiet" title="打印 / 另存 PDF" onClick={printDocument}>
-                    <Printer size={16} />
                   </button>
                   <button
                     className={"icon-button quiet" + (settings.showOutline ? " is-on" : "")}
@@ -2577,6 +2592,10 @@ export default function App() {
             onClose={() => patchSettings({ showOutline: false })}
             wordCount={stats.words}
             minutes={stats.minutes}
+            characters={stats.characters}
+            filePath={relativeDocumentPath(activeTab.path, workspace)}
+            activeIndex={activeOutlineIndex}
+            onFocusMode={toggleFocusMode}
           />
         )}
       </div>

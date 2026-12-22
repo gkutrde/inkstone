@@ -10,6 +10,7 @@ export default defineConfig({
       "marked",
       "dompurify",
       "katex",
+      "@lezer/highlight",
       "@milkdown/crepe/builder",
       "@milkdown/crepe/feature/block-edit",
       "@milkdown/crepe/feature/code-mirror",

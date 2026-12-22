@@ -8,9 +8,9 @@ function inTauri(): boolean {
 }
 
 const EFFECT_TINTS: Record<ThemeName, string> = {
-  paper: "#edf3fa80",
-  sepia: "#edf3fa80",
-  night: "#0b1a167a"
+  paper: "#eff4fa80",
+  sepia: "#eff4fa80",
+  night: "#0b191480"
 };
 
 function setNativeGlassAttribute(enabled: boolean): void {
