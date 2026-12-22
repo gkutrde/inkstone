@@ -78,7 +78,12 @@ def main() -> int:
         assert page.evaluate("() => !!document.activeElement.closest('.settings-popover')")
         assert page.evaluate("() => document.activeElement.innerText === '青花'")
         page.keyboard.press("Shift+Tab")
-        assert page.evaluate("() => document.activeElement.getAttribute('role') === 'switch'")
+        assert page.evaluate("""() => {
+          const pop = document.querySelector('.settings-popover');
+          const focusable = Array.from(pop.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex='-1'])"))
+            .filter((el) => el.getClientRects().length > 0);
+          return focusable.length > 1 && document.activeElement === focusable[focusable.length - 1];
+        }""")
         page.keyboard.press("Tab")
         assert page.evaluate("() => document.activeElement.innerText === '青花'")
         page.screenshot(path=str(args.out / "03-settings-focus.png"))

@@ -4,6 +4,7 @@ import App from "./App";
 import "./styles.css";
 import "./ios.css";
 import "./daynight.css";
+import "./studio.css";
 import {
   installWindowProbe,
   metricsEnabled,

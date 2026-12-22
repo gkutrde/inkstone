@@ -1,5 +1,17 @@
 # Inkstone 更新日志
 
+## 0.2.0 — 2026-12-22
+
+- **空间骨架**：新增 `src/studio.css`（在 `daynight.css` 之后加载），把原独立顶栏、标签条与工具条重组为「左栏通顶 + 44px 窗口顶行（品牌 + 标签 + 命令中心入口 + 全局工具 + 窗口控制键）+ 中央不透明稿纸」。激活标签与纸面同色相连，取消多层圆角套卡。
+- **纸面页眉与侧栏/大纲**：`.document-toolbar` 收进纸面顶部 38px 页眉行（编辑/源码、保存状态与相对路径、撤销/重做、大纲开关、专注按钮；打印保留在导出菜单）；侧栏改紧凑工作区行 + 横排新建/打开 + 底部恢复仓保护计数入口；大纲改「大纲 / 统计」双小页签并支持当前章节高亮（未激活面板用 `hidden` 保留挂载）。
+- **排版与材质**：标题华文中宋、正文宋体、引文楷体 + 2px 主题竖线；保留「纸上一块墨」代码块；源码模式经 `@lezer/highlight` 显式着色 `--syntax-*` 令牌（`package.json` 新增 `@lezer/highlight`）；原生 Acrylic/Mica 染色与窗框对齐，减少透明 / 强制色 / 打印完整回退。
+- **测试基础设施**：`src-tauri/src/lib.rs` 增加 opt-in 调试端口钩子（仅设置 `INKSTONE_CDP_PORT` 时生效，默认不开调试端口）；新增 `scripts/studio-r3-screens.py` 与 `scripts/studio-r3-desktop-e2e.py`。
+- **基线测试脚本修正（测试本身问题，非产品逻辑）**：
+  - `scripts/commercial-ux-e2e.py`：原断言硬编码设置弹层 Shift+Tab 末项为 `role === 'switch'`，但 v0.1.9 加入 PDF 设置后末项已是普通 checkbox（基线同样失败）；改为断言环绕到最后一个可见可聚焦元素再 Tab 回首项。
+  - `scripts/markdown-syntax-e2e.py`：原 `Ctrl+End` 在无头 Chromium 下依赖滚动时序导致光标偶发落在文档中部；改为通过 DOM Range 确定性置光标至 ProseMirror 末尾再按 Enter。
+  - `scripts/hardening-desktop-smoke.py`：修正脚本原有变量名笔误（`roam` → `roaming`），并在启动环境传入 `INKSTONE_CDP_PORT` 以适配 WebView2 159 的附加参数覆盖行为。
+- **验证**：`npm run build`、`ios-ui-check.mjs`（81/81）、`ios-motion-e2e.py`（12/12）、`commercial-ux-e2e.py`（5/5）、`comprehensive-review-e2e.py`、`editor-regressions-e2e.py`、`batch-b-e2e.py`、`data-safety-e2e.py`、`remaining-features-e2e.py`、`replace-all-regression.py`、`hardening-features-e2e.py`（14/14）、`editor-coding-ux-e2e.py`、`markdown-syntax-e2e.py`（93/93）均通过；真实 release `hardening-desktop-smoke.py` 10/10、`studio-r3-desktop-e2e.py` 8/8（原生玻璃、日夜几何一致、专注退出无重叠、零未捕获异常）与 `studio-r3-screens.py`（parity True、0 错误）通过。本机已安装版本未改动。
+
 ## 0.1.9 — 2026-12-22
 
 - **双境主题**：真实应用新增「青花 / 墨玉」双主题（`src/daynight.css`）。青花为默认日间态：瓷白浮页、钴蓝强调、宋体阅读面与冷蓝桌面；墨玉为唯一夜间态：墨绿纸面、玉色微光、暖金细节。顶栏一键日 / 夜切换并持久化，旧暖色设置自动迁移到青花；欢迎页、工具栏、大纲、设置、源码模式和 HTML 导出同步换装。

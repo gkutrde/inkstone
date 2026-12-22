@@ -1,6 +1,6 @@
 # Inkstone
 
-> **v0.1.9：恢复与导出硬化 · 青花 / 墨玉双境主题。** 本版补齐恢复仓、版本备份、诊断、搜索预算、Mermaid / 公式 / PDF 导出，并完成青花瓷盘主标与可持久化的日 / 夜双主题。可从 v0.1.8 覆盖升级。
+> **v0.2.0：R3「一纸工坊」界面骨架 · 青花 / 墨玉双境主题。** 在 v0.1.9 恢复仓、备份、诊断、搜索预算、Mermaid / 公式 / PDF 导出与青花 / 墨玉双境之上，落地「一纸工坊」新界面：44px 标签顶行、纸面页眉、框纸两平面与中文书卷排版。可从 v0.1.8 / v0.1.9 覆盖升级。
 
 一个用 Rust 与 Tauri 构建的本地优先 Markdown 写作工作台。界面与交互为原创实现，不复刻 Typora 的品牌、主题或专有资源。
 
@@ -23,6 +23,16 @@
 - **统一的青花主标**：母版为 [inkstone-icon-source.svg](src-tauri/icons/inkstone-icon-source.svg)，应用内与 favicon 使用同源 [brand-mark.svg](src/assets/brand-mark.svg)。Tauri 已生成 Windows PNG / ICO / MSIX、macOS、iOS、Android 图标；NSIS 的安装器、主程序、卸载器均指向同一枚青花图标。
 
 实现规则与主题令牌见 [设计规范](DESIGN.md)，本轮变更与验证记录见 [更新日志](CHANGELOG.md)。
+
+### 最新界面骨架：R3「一纸工坊」（源码已落地）
+
+在青花 / 墨玉双境之上，源码已落地「一纸工坊」界面骨架（`src/studio.css` + `App.tsx` / `Sidebar.tsx` / `Outline.tsx`）：
+
+- **框与纸两种平面**：连续窗框 + 唯一不透明稿纸；标签收进 44px 窗口顶行，激活标签与稿纸无缝相连。
+- **工具退到纸四周**：模式切换、保存状态、撤销重做与专注收进纸面 38px 页眉行；侧栏底部常驻恢复仓保护入口；右栏改为「大纲 / 统计」双小页签。
+- **中文书卷排版**：华文中宋标题、宋体正文、华文楷体引文配钴蓝/玉色竖线，代码块保留墨底。
+- 当前已用 `build-app.cmd` 重新编译 release 主程序（`src-tauri/target/release/inkstone.exe`），**尚未覆盖本机 `%LOCALAPPDATA%\Programs\Inkstone` 安装版**。
+- 新增真实前端与真实桌面验收脚本：`scripts/studio-r3-screens.py`（10 个生产状态渲染 + 日夜几何一致）与 `scripts/studio-r3-desktop-e2e.py`（真实 release exe + WebView2 断言 + 原生窗口抓图，8/8 通过）。
 
 ## 下载
 

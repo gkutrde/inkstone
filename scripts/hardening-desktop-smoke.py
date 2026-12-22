@@ -32,6 +32,7 @@ def launch(profile, args):
     port = int(os.environ.get("INKSTONE_SMOKE_PORT", "0")) or free_port()
     endpoint = f"http://127.0.0.1:{port}"
     env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=str(profile),
+               INKSTONE_CDP_PORT=str(port),
                WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1")
     proc = subprocess.Popen([str(EXE), *args], cwd=str(EXE.parent), env=env)
     wait_endpoint(endpoint, proc)
@@ -55,8 +56,8 @@ roaming = Path(os.environ["APPDATA"]) / "com.inkstone.editor"
 local = Path(os.environ["LOCALAPPDATA"]) / "com.inkstone.editor"
 possible = [roaming / "grants.json", roaming / "recovery" / "__none__", local / "logs" / "inkstone.log", local / "logs" / "inkstone.old.log"]
 backup = {p: (p.read_bytes() if p.exists() and p.is_file() else None) for p in possible}
-preexisting_backup_files = {p.resolve() for p in (roam / "backups").rglob("*") if p.is_file()} if (roam / "backups").is_dir() else set()
-preexisting_recovery_files = {p.resolve() for p in (roam / "recovery").glob("*.json")} if (roam / "recovery").is_dir() else set()
+preexisting_backup_files = {p.resolve() for p in (roaming / "backups").rglob("*") if p.is_file()} if (roaming / "backups").is_dir() else set()
+preexisting_recovery_files = {p.resolve() for p in (roaming / "recovery").glob("*.json")} if (roaming / "recovery").is_dir() else set()
 tmp = Path(tempfile.mkdtemp(prefix="inkstone-desktop-hardening-"))
 fixture = tmp / "native-hardening.md"
 fixture.write_text("# Native hardening smoke\n\n原始正文。\n", encoding="utf-8")
@@ -145,15 +146,15 @@ finally:
                 path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(content)
         except OSError:
             pass
-    if (roam / "backups").is_dir():
-        for p in sorted([p for p in (roam / "backups").rglob("*") if p.is_file() and p.resolve() not in preexisting_backup_files], key=lambda x: len(x.parts), reverse=True):
+    if (roaming / "backups").is_dir():
+        for p in sorted([p for p in (roaming / "backups").rglob("*") if p.is_file() and p.resolve() not in preexisting_backup_files], key=lambda x: len(x.parts), reverse=True):
             try:
                 if "native-hardening" in p.name: p.unlink()
             except OSError: pass
-        for d in sorted([d for d in (roam / "backups").rglob("*") if d.is_dir()], key=lambda x: len(x.parts), reverse=True):
+        for d in sorted([d for d in (roaming / "backups").rglob("*") if d.is_dir()], key=lambda x: len(x.parts), reverse=True):
             try: d.rmdir()
             except OSError: pass
-        try: (roam / "backups").rmdir()
+        try: (roaming / "backups").rmdir()
         except OSError: pass
 
 report = {"checks": checks, "passed": sum(1 for v in checks.values() if v["passed"]), "total": len(checks)}

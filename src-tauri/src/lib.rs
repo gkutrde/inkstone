@@ -1061,7 +1061,23 @@ pub fn run() {
             take_pending_open,
             workspace_writable
         ])
-        .run(tauri::generate_context!())
+        .run({
+            // Opt-in WebView2 CDP endpoint for automated desktop tests only.
+            // Normal launches do not set INKSTONE_CDP_PORT and never open a debug port.
+            let mut context = tauri::generate_context!();
+            if let Ok(port_value) = std::env::var("INKSTONE_CDP_PORT") {
+                if let Ok(port) = port_value.parse::<u16>() {
+                    if port != 0 {
+                        for window in &mut context.config_mut().app.windows {
+                            window.additional_browser_args = Some(format!(
+                                "--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"
+                            ));
+                        }
+                    }
+                }
+            }
+            context
+        })
         .expect("error while running Inkstone");
 }
 
