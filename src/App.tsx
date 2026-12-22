@@ -1,4 +1,4 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
@@ -12,8 +12,6 @@ import { useModalA11y } from "./lib/useModalA11y";
 import {
   AlertCircle,
   BookOpen,
-  CheckCircle2,
-  Command as CommandIcon,
   ChevronRight,
   Download,
   FileCode2,
@@ -47,7 +45,6 @@ import Sidebar from "./components/Sidebar";
 import Outline from "./components/Outline";
 import FindBar from "./components/FindBar";
 import type { RichEditorHandle } from "./components/RichEditor";
-import SourceEditor from "./components/SourceEditor";
 import type { SourceEditorHandle } from "./components/SourceEditor";
 import CommandCenter, { type CommandAction } from "./components/CommandCenter";
 import ShortcutDialog from "./components/ShortcutDialog";
@@ -110,6 +107,68 @@ import { cancelTask, delayForDocSize, estimateDocumentBytes, hasPendingTask, sch
 import brandMark from "./assets/brand-mark.svg";
 
 const RichEditor = lazy(() => import("./components/RichEditor"));
+
+// A single cached import, shared by React.lazy and every warmup path. A failed
+// fetch resets the cache so a user-initiated switch can retry, but warmup
+// failures are swallowed and never trigger an eager retry loop.
+let sourceEditorImport: Promise<typeof import("./components/SourceEditor")> | null = null;
+const loadSourceEditor = () => {
+  if (!sourceEditorImport) {
+    sourceEditorImport = import("./components/SourceEditor").catch((error: unknown) => {
+      sourceEditorImport = null;
+      throw error;
+    });
+  }
+  return sourceEditorImport;
+};
+const SourceEditor = lazy(loadSourceEditor);
+const SOURCE_EDITOR_PREWARM_MS = 1200;
+
+const MemoSidebar = memo(Sidebar);
+const MemoOutline = memo(Outline);
+const MemoWindowControls = memo(WindowControls);
+
+/** Keeps a memoized child's event props stable while always dispatching the latest closure. */
+function useLatestCallback<T extends (...args: any[]) => unknown>(callback: T): T {
+  const latest = useRef(callback);
+  latest.current = callback;
+  return useCallback(((...args: Parameters<T>) => latest.current(...args)) as T, []);
+}
+
+function SourceEditorLoading() {
+  return (
+    <div
+      className="editor-loading source-editor-loading"
+      role="status"
+      aria-live="polite"
+      style={{
+        flexDirection: "column",
+        gap: "12px",
+        background: "var(--bg-paper, var(--paper, #fcfbf7))",
+        color: "var(--text-tertiary, var(--ink-3, #625f56))"
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "34px",
+          height: "34px",
+          border: "1px solid var(--border-subtle, var(--rule-2, rgba(90, 80, 65, 0.18)))",
+          borderRadius: "var(--r-md, 8px)",
+          background: "var(--accent-soft, var(--bg-subtle, rgba(90, 80, 65, 0.06)))",
+          color: "var(--accent-ink, var(--ink-2, currentColor))"
+        }}
+      >
+        <FileCode2 size={17} strokeWidth={1.6} />
+      </span>
+      <span style={{ fontSize: "12px", letterSpacing: "0.06em" }}>正在铺开源码纸面…</span>
+      <span className="loading-spinner" aria-hidden="true" style={{ width: "12px", height: "12px" }} />
+    </div>
+  );
+}
 
 const SETTINGS_KEY = "inkstone.settings.v1";
 const WORKSPACE_KEY = "inkstone.workspace.v1";
@@ -966,6 +1025,7 @@ export default function App() {
     captureScrollContext();
     // A-mode switch: flush, then let the other editor mount from this snapshot.
     const markdown = flushTabContent(activeTab);
+    if (mode === "source") void loadSourceEditor().catch(() => undefined);
     focusOnReadyRef.current = true;
     setTabs((current) =>
       current.map((tab) =>
@@ -1356,6 +1416,20 @@ export default function App() {
     if (activeTab.mode === "source") sourceRef.current?.scrollToLine(item.line);
     else richRef.current?.scrollToHeading(index);
   };
+
+  // Fetch the secondary editor after the first paint, without competing with
+  // the paper/rich editor. The timer is cancelled if the app unmounts first.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadSourceEditor().catch(() => undefined);
+    }, SOURCE_EDITOR_PREWARM_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // A restored source-mode draft must not wait for the idle warmup timer.
+  useEffect(() => {
+    if (activeTab?.mode === "source") void loadSourceEditor().catch(() => undefined);
+  }, [activeTab?.mode]);
 
   useEffect(() => {
     setActiveOutlineIndex(0);
@@ -1983,10 +2057,33 @@ export default function App() {
     }
   ];
 
-  const editorStyle = {
+  // Event facades stay referentially stable across app renders; their refs are
+  // refreshed every render, so workspace/tab/storage changes are never stale.
+  const onWindowClose = useLatestCallback(() => { void requestWindowClose(); });
+  const onSidebarOpenFolder = useLatestCallback(() => { void openFolderDialog(); });
+  const onSidebarNewDocument = useLatestCallback(newDocument);
+  const onSidebarPickFile = useLatestCallback(() => { void openFileDialog(); });
+  const onSidebarOpenFile = useLatestCallback((path: string) => { void openDocument(path); });
+  const onSidebarRefresh = useLatestCallback(() => { void refreshTree(); });
+  const onSidebarCreateFile = useLatestCallback(askNewFile);
+  const onSidebarCreateFolder = useLatestCallback(askNewFolder);
+  const onSidebarRename = useLatestCallback(askRename);
+  const onSidebarTrash = useLatestCallback((node: FileNode) => { void removeNode(node); });
+  const onSidebarReveal = useLatestCallback((node: FileNode) => { void revealInExplorer(node.path); });
+  const onSidebarClose = useLatestCallback(() => patchSettings({ showSidebar: false }));
+  const onSidebarOpenRecent = useLatestCallback((path: string) => { void openDocument(path); });
+  const onSidebarOpenRecovery = useLatestCallback(() => {
+    if (storage?.recovery.directory) openStorageFolder(storage.recovery.directory);
+    else setSettingsOpen(true);
+  });
+  const onOutlineJump = useLatestCallback(jumpOutline);
+  const onOutlineClose = useLatestCallback(() => patchSettings({ showOutline: false }));
+  const onOutlineFocusMode = useLatestCallback(toggleFocusMode);
+
+  const editorStyle = useMemo<CSSProperties>(() => ({
     "--editor-font-size": settings.fontSize + "px",
     "--reading-measure": settings.measure + "px"
-  } as CSSProperties;
+  } as CSSProperties), [settings.fontSize, settings.measure]);
   record("app_render", performance.now() - renderStartedAt, { tabs: tabs.length });
 
   const activeSaveLabel = !activeTab
@@ -2085,7 +2182,7 @@ export default function App() {
         )}
         <div className="header-drag-space" onMouseDown={startWindowDrag} onDoubleClick={toggleWindowMaximize} aria-hidden="true" />
         <button className="command-trigger" onClick={openCommandCenter} aria-label="打开命令中心">
-          <CommandIcon size={15} />
+          <Search size={14} strokeWidth={1.8} />
           <span>搜索命令</span>
           <kbd>Ctrl K</kbd>
         </button>
@@ -2162,25 +2259,38 @@ export default function App() {
             </button>
             {settingsPresence.present && (
               <div ref={settingsPopoverRef} className="popover settings-popover" data-state={settingsPresence.closing ? "closing" : "open"} id="settings-popover" role="dialog" aria-label="偏好设置" tabIndex={-1}>
-                <div className="popover-title">偏好设置</div>
-                <span className="settings-label">主题</span>
-                <div className="theme-options">
-                  {(["paper", "night"] as ThemeName[]).map((theme) => (
-                    <button
-                      key={theme}
-                      className={"theme-option" + (settings.theme === theme ? " is-active" : "")}
-                      aria-pressed={settings.theme === theme}
-                      onClick={() => patchSettings({ theme })}
-                    >
-                      <span className={"theme-swatch swatch-" + theme} />
-                      {themeName(theme)}
-                    </button>
-                  ))}
+                <div className="settings-head">
+                  <div className="settings-heading-copy">
+                    <span className="settings-overline">INKSTONE · PREFERENCES</span>
+                    <div className="popover-title">偏好设置</div>
+                    <p className="settings-kicker">让纸面与工具，都顺手安静。</p>
+                  </div>
+                  <button type="button" className="settings-close" aria-label="关闭偏好设置" title="关闭偏好设置" onClick={() => setSettingsOpen(false)}><X size={15} /></button>
                 </div>
+                <div className="settings-scroll">
+                <section className="settings-section" aria-label="主题">
+                  <div className="settings-section-head"><span className="settings-label">主题</span><small>纸面气质</small></div>
+                  <div className="theme-options">
+                    {(["paper", "night"] as ThemeName[]).map((theme) => (
+                      <button
+                        key={theme}
+                        className={"theme-option" + (settings.theme === theme ? " is-active" : "")}
+                        aria-pressed={settings.theme === theme}
+                        onClick={() => patchSettings({ theme })}
+                      >
+                        <span className={"theme-swatch swatch-" + theme} aria-hidden="true" />
+                        {themeName(theme)}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+                <section className="settings-section" aria-label="排版">
+                  <div className="settings-section-head"><span className="settings-label">排版</span><small>阅读节奏</small></div>
                 <label className="range-row">
                   <span>正文字号</span>
                   <input
                     type="range"
+                    style={{ "--range-progress": ((settings.fontSize - 14) / 10 * 100) + "%" } as CSSProperties}
                     min="14"
                     max="24"
                     step="1"
@@ -2193,6 +2303,7 @@ export default function App() {
                   <span>版心宽度</span>
                   <input
                     type="range"
+                    style={{ "--range-progress": ((settings.measure - 560) / 360 * 100) + "%" } as CSSProperties}
                     min="560"
                     max="920"
                     step="20"
@@ -2201,6 +2312,9 @@ export default function App() {
                   />
                   <b>{settings.measure}px</b>
                 </label>
+                </section>
+                <section className="settings-section" aria-label="保存与安全">
+                <div className="settings-section-head"><span className="settings-label">保存与安全</span><small>落笔即安心</small></div>
                 <label className="settings-toggle">
                   <span className="toggle-copy">
                     <strong>自动保存</strong>
@@ -2250,6 +2364,7 @@ export default function App() {
                     <b>{settings.backupRetention} 份</b>
                   </label>
                 )}
+                </section>
                 <div className="pdf-settings" role="group" aria-label="打印与 PDF 版式">
                   <div className="pdf-settings-title">打印 / 另存 PDF</div>
                   <div className="pdf-settings-grid">
@@ -2288,17 +2403,18 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                <p className="settings-note">未命名草稿由本机恢复仓校验保存，文件备份与诊断日志均只留在这台电脑。</p>
+                </div>
+                <p className="settings-note"><LockKeyhole size={12} /> 草稿由本机恢复仓校验保存；文件备份与诊断日志只留在这台电脑。</p>
               </div>
             )}
           </div>
         </div>
-        <WindowControls onClose={() => { void requestWindowClose(); }} />
+        <MemoWindowControls onClose={onWindowClose} />
       </header>
 
       {focusMode && (
         <div className="focus-window-bar" onMouseDown={startWindowDrag}>
-          <WindowControls onClose={() => { void requestWindowClose(); }} />
+          <MemoWindowControls onClose={onWindowClose} />
         </div>
       )}
 
@@ -2307,28 +2423,25 @@ export default function App() {
         style={{ "--sidebar-visible": settings.showSidebar ? "1" : "0" } as CSSProperties}
       >
         {settings.showSidebar && (
-          <Sidebar
+          <MemoSidebar
             workspace={workspace}
             tree={tree}
             activePath={activeTab?.path ?? null}
-            onOpenFolder={() => void openFolderDialog()}
-            onNewDocument={newDocument}
-            onPickFile={() => void openFileDialog()}
-            onOpenFile={(path) => void openDocument(path)}
-            onRefresh={() => void refreshTree()}
-            onCreateFile={askNewFile}
-            onCreateFolder={askNewFolder}
-            onRename={askRename}
-            onTrash={(node) => void removeNode(node)}
-            onReveal={(node) => void revealInExplorer(node.path)}
-            onClose={() => patchSettings({ showSidebar: false })}
+            onOpenFolder={onSidebarOpenFolder}
+            onNewDocument={onSidebarNewDocument}
+            onPickFile={onSidebarPickFile}
+            onOpenFile={onSidebarOpenFile}
+            onRefresh={onSidebarRefresh}
+            onCreateFile={onSidebarCreateFile}
+            onCreateFolder={onSidebarCreateFolder}
+            onRename={onSidebarRename}
+            onTrash={onSidebarTrash}
+            onReveal={onSidebarReveal}
+            onClose={onSidebarClose}
             recent={recent}
-            onOpenRecent={(path) => void openDocument(path)}
+            onOpenRecent={onSidebarOpenRecent}
             recoveryCount={storage?.recovery.count ?? null}
-            onOpenRecovery={() => {
-              if (storage?.recovery.directory) openStorageFolder(storage.recovery.directory);
-              else setSettingsOpen(true);
-            }}
+            onOpenRecovery={onSidebarOpenRecovery}
           />
         )}
 
@@ -2445,7 +2558,7 @@ export default function App() {
 
               <div className="editor-viewport" style={editorStyle}>
                 <div className="editor-paper">
-                  <Suspense fallback={<div className="editor-loading"><span className="loading-spinner" />正在准备编辑器…</div>}>
+                  <Suspense fallback={activeTab.mode === "source" ? <SourceEditorLoading /> : <div className="editor-loading"><span className="loading-spinner" />正在准备编辑器…</div>}>
                     {activeTab.mode === "rich" ? (
                       <RichEditor
                         key={activeTab.id + "-rich-" + editorEpoch}
@@ -2484,8 +2597,14 @@ export default function App() {
             </>
           ) : (
             <div className="welcome">
-              <div className="welcome-copy">
-                <img className="welcome-mark" src={brandMark} alt="" aria-hidden="true" draggable={false} />
+              <span className="welcome-watermark" aria-hidden="true">砚</span>
+              <section className="welcome-copy" aria-label="开始写作">
+                <div className="welcome-masthead">
+                  <img className="welcome-mark" src={brandMark} alt="" aria-hidden="true" draggable={false} />
+                  <div className="welcome-imprint"><strong>INKSTONE</strong><span>纸墨写作台 · 私人书桌</span></div>
+                  <span className="welcome-edition">VOL. 04</span>
+                </div>
+                <div className="welcome-rule" aria-hidden="true"><span /></div>
                 <p className="welcome-line"><Sparkles size={12} /> 灵感，由此开始</p>
                 <h1>给想法，<br /><span>一个安静的地方。</span></h1>
                 <p className="welcome-intro">
@@ -2494,31 +2613,22 @@ export default function App() {
                 </p>
                 <div className="welcome-actions">
                   <button className="primary-button" onClick={newDocument}>
-                    <PenLine size={17} /> 新建文稿
+                    <PenLine size={16} /> 新建文稿
                   </button>
                   <button className="text-button" onClick={() => void openFileDialog()}>
-                    <FolderOpen size={16} /> 打开文件
+                    <FolderOpen size={15} /> 打开文件
                   </button>
                 </div>
                 <div className="welcome-secondary">
                   <button onClick={() => void openFolderDialog()}><FolderOpen size={13} /> 打开文件夹</button>
+                  <span aria-hidden="true">·</span>
                   <button onClick={() => void askNewWorkspace()}><FolderPlus size={13} /> 新建工作区</button>
-                </div>
-                <div className="welcome-features">
-                  <span><LockKeyhole size={13} /> 本地优先</span>
-                  <span><ShieldCheck size={13} /> 自动保存</span>
-                  <span><BookOpen size={13} /> 自在书写</span>
                 </div>
                 {recentWorkspaces.length > 0 && (
                   <div className="welcome-workspaces">
                     <div className="welcome-workspaces-head">最近工作区</div>
                     {recentWorkspaces.map((path) => (
-                      <button
-                        key={path}
-                        className="welcome-workspace"
-                        title={path}
-                        onClick={() => void openWorkspacePath(path)}
-                      >
+                      <button key={path} className="welcome-workspace" title={path} onClick={() => void openWorkspacePath(path)}>
                         <FolderOpen size={15} />
                         <span className="welcome-workspace-name">{baseName(path)}</span>
                         <span className="welcome-workspace-path">{path}</span>
@@ -2526,50 +2636,50 @@ export default function App() {
                     ))}
                   </div>
                 )}
-              </div>
+                <div className="welcome-features">
+                  <span><LockKeyhole size={13} /> 本地优先</span>
+                  <span><ShieldCheck size={13} /> 自动保存</span>
+                  <span><BookOpen size={13} /> 自在书写</span>
+                </div>
+              </section>
               <div className="welcome-aside">
-                <div className="starter-preview">
+                <div className="welcome-desk-label"><span>书写台</span><small>DESK · {String(recent.length).padStart(2, "0")}</small></div>
+                <section className="starter-preview" aria-label="卷首示例文稿">
                   <div className="starter-preview-head">
-                    <span className="starter-symbol"><PenLine size={19} /></span>
-                    <div><strong>写给今天的自己</strong><small>本地示例 · Markdown</small></div>
-                    <FileText size={15} />
+                    <span className="starter-symbol"><PenLine size={17} /></span>
+                    <div><strong>写给今天的自己</strong><small>卷首 · 本地示例 Markdown</small></div>
+                    <span className="starter-folio">01</span>
                   </div>
                   <h2>记录每一个<br />值得留下的瞬间。</h2>
                   <p>不必想好开头，也不必急着完成。<br />从一个小小的想法，开始就好。</p>
-                  <ul className="starter-checklist">
-                    <li><CheckCircle2 size={15} /> 留一点时间，给自己</li>
-                    <li><span className="empty-check" /> 让一个新想法慢慢生长</li>
-                  </ul>
-                  <button className="starter-cta" onClick={openStarterDocument}>打开示例文稿 <ArrowUpRight size={16} /></button>
-                </div>
-                <div className="welcome-aside-head">
-                  <span>最近文稿</span>
-                  <span className="recent-count">{recent.length}</span>
-                </div>
-                {recent.length ? (
-                  <div className="recent-list">
-                    {recent.slice(0, 6).map((item) => (
-                      <button
-                        key={item.path}
-                        className="recent-item"
-                        onClick={() => void openDocument(item.path)}
-                        title={item.path}
-                      >
-                        <span className="recent-file"><FileText size={16} /></span>
-                        <span className="recent-copy">
-                          <span className="recent-name">{item.name}</span>
-                          <small>{formatRecentDate(item.at)}</small>
-                        </span>
-                        <ChevronRight size={15} />
-                      </button>
-                    ))}
+                  <button className="starter-cta" onClick={openStarterDocument}>翻开示例文稿 <ArrowUpRight size={15} /></button>
+                </section>
+                <section className="welcome-library" aria-label="最近文稿">
+                  <div className="welcome-aside-head">
+                    <span>最近文稿</span>
+                    <small>拾起上次的句子</small>
+                    <span className="recent-count">{recent.length}</span>
                   </div>
-                ) : (
-                  <div className="recent-empty">
-                    <FileText size={22} strokeWidth={1.4} />
-                    <p>最近打开的文稿会出现在这里。</p>
-                  </div>
-                )}
+                  {recent.length ? (
+                    <div className="recent-list">
+                      {recent.slice(0, 6).map((item) => (
+                        <button key={item.path} className="recent-item" onClick={() => void openDocument(item.path)} title={item.path}>
+                          <span className="recent-file"><FileText size={16} /></span>
+                          <span className="recent-copy">
+                            <span className="recent-name">{item.name}</span>
+                            <small>{formatRecentDate(item.at)}</small>
+                          </span>
+                          <ChevronRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="recent-empty">
+                      <FileText size={22} strokeWidth={1.4} />
+                      <p>最近打开的文稿会出现在这里。</p>
+                    </div>
+                  )}
+                </section>
                 <div className="welcome-shortcuts">
                   <div><kbd>Ctrl</kbd><kbd>N</kbd><span>新建</span></div>
                   <div><kbd>Ctrl</kbd><kbd>O</kbd><span>打开</span></div>
@@ -2586,16 +2696,16 @@ export default function App() {
         </main>
 
         {settings.showOutline && activeTab && (
-          <Outline
+          <MemoOutline
             items={outline}
-            onJump={jumpOutline}
-            onClose={() => patchSettings({ showOutline: false })}
+            onJump={onOutlineJump}
+            onClose={onOutlineClose}
             wordCount={stats.words}
             minutes={stats.minutes}
             characters={stats.characters}
             filePath={relativeDocumentPath(activeTab.path, workspace)}
             activeIndex={activeOutlineIndex}
-            onFocusMode={toggleFocusMode}
+            onFocusMode={onOutlineFocusMode}
           />
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isImeKeyEvent } from "../lib/keyboard";
 import {
   AlertCircle,
@@ -17,7 +17,8 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2
+  Trash2,
+  X
 } from "./IosIcons";
 import type { FileNode, SearchResponse } from "../types";
 import { cancelSearch, searchWorkspace } from "../lib/api";
@@ -66,7 +67,7 @@ function flattenVisible(nodes: FileNode[], expanded: Set<string>, depth = 0, par
   });
 }
 
-function TreeRow({
+function TreeRowView({
   node,
   depth,
   activePath,
@@ -95,6 +96,7 @@ function TreeRow({
         className={"tree-row" + (active ? " is-active" : "")}
         style={{ paddingLeft: 10 + depth * 16 }}
         data-path={node.path}
+        data-depth={depth}
         onClick={() => (node.isDir ? onToggle(node.path) : onOpen(node.path))}
         onContextMenu={(event) => onContextMenu(event, node)}
         onFocus={() => onFocus(node.path)}
@@ -103,11 +105,14 @@ function TreeRow({
         aria-selected={active}
         tabIndex={focusedPath === node.path ? 0 : -1}
       >
-        <span className="tree-chevron">
-          {node.isDir ? (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />) : null}
+        {Array.from({ length: depth }, (_, level) => (
+          <span key={level} className="tree-guide" style={{ left: 16 + level * 16 }} aria-hidden="true" />
+        ))}
+        <span className={"tree-chevron" + (node.isDir && isOpen ? " is-open" : "")} aria-hidden="true">
+          {node.isDir ? <ChevronRight size={13} /> : null}
         </span>
-        <span className="tree-icon">
-          {node.isDir ? (isOpen ? <FolderOpen size={15} /> : <Folder size={15} />) : <FileText size={15} />}
+        <span className="tree-icon" aria-hidden="true">
+          {node.isDir ? (isOpen ? <FolderOpen size={14} /> : <Folder size={14} />) : <FileText size={14} />}
         </span>
         <span className="tree-name" title={node.path}>{node.name}</span>
         <button
@@ -123,7 +128,7 @@ function TreeRow({
         </button>
       </div>
       {node.isDir && isOpen && node.children.map((child) => (
-        <TreeRow
+        <TreeRowView
           key={child.path}
           node={child}
           depth={depth + 1}
@@ -140,7 +145,26 @@ function TreeRow({
   );
 }
 
-export default function Sidebar({
+// A row only needs to re-render when its own presentation changes. Open folders
+// must still receive a changed expansion set so their visible descendants update.
+const TreeRow = memo(TreeRowView, (previous, next) => {
+  if (
+    previous.node !== next.node ||
+    previous.depth !== next.depth ||
+    previous.activePath !== next.activePath ||
+    previous.focusedPath !== next.focusedPath ||
+    previous.onToggle !== next.onToggle ||
+    previous.onOpen !== next.onOpen ||
+    previous.onContextMenu !== next.onContextMenu ||
+    previous.onFocus !== next.onFocus
+  ) return false;
+  const wasOpen = previous.node.isDir && previous.expanded.has(previous.node.path);
+  const isOpen = next.node.isDir && next.expanded.has(next.node.path);
+  if (wasOpen !== isOpen) return false;
+  return !wasOpen || previous.expanded === next.expanded;
+});
+
+function Sidebar({
   workspace,
   tree,
   activePath,
@@ -168,6 +192,8 @@ export default function Sidebar({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchNonce, setSearchNonce] = useState(0);
   const searchRequestSequence = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const openFileRef = useRef(onOpenFile);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuPresence = useAnimatedPresence(Boolean(menu));
@@ -177,6 +203,11 @@ export default function Sidebar({
   useEffect(() => {
     if (menu) lastMenuRef.current = menu;
   }, [menu]);
+  useEffect(() => {
+    openFileRef.current = onOpenFile;
+  }, [onOpenFile]);
+  // Keep the memoized tree stable even while the parent supplies inline handlers.
+  const openFile = useCallback((path: string) => openFileRef.current(path), []);
   const visibleMenu = menu ?? lastMenuRef.current;
 
   const workspaceName = workspace ? baseName(workspace) : "未打开工作区";
@@ -261,14 +292,14 @@ export default function Sidebar({
     };
   }, [menu]);
 
-  const toggle = (path: string) => {
+  const toggle = useCallback((path: string) => {
     setExpanded((current) => {
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
       else next.add(path);
       return next;
     });
-  };
+  }, []);
 
   const focusTreeRow = (path: string) => {
     setFocusedPath(path);
@@ -324,7 +355,7 @@ export default function Sidebar({
     }
   };
 
-  const openContextMenu = (event: React.SyntheticEvent, node: FileNode) => {
+  const openContextMenu = useCallback((event: React.SyntheticEvent, node: FileNode) => {
     event.preventDefault();
     event.stopPropagation();
     const mouse = event as React.MouseEvent;
@@ -342,7 +373,7 @@ export default function Sidebar({
       y: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
       node
     });
-  };
+  }, []);
 
   const parentForCreate = useMemo(() => {
     if (!workspace) return "";
@@ -357,52 +388,69 @@ export default function Sidebar({
   }, [workspace, activePath]);
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-heading">
+    <>
+      <div className="sidebar-scrim" aria-hidden="true" onClick={onClose} />
+      <aside className="sidebar sidebar-r4">
+        <div className="sidebar-heading">
         <button
           type="button"
           className="sidebar-ws-trigger"
           title={workspace ? "切换工作文件夹（当前：" + workspace + "）" : "打开文件夹"}
           onClick={onOpenFolder}
         >
-          {workspace ? <FolderOpen size={15} /> : <Folder size={15} />}
+          {workspace ? <FolderOpen size={14} /> : <Folder size={14} />}
           <strong title={workspace ?? undefined}>{workspace ? workspaceName : "我的文稿"}</strong>
           <ChevronDown size={13} className="sidebar-ws-chevron" />
         </button>
-        <button className="icon-button quiet" title="收起侧栏" onClick={onClose}>
+        <button type="button" className="icon-button quiet" title="收起侧栏" onClick={onClose}>
           <PanelLeftClose size={16} />
         </button>
       </div>
 
       <div className="sidebar-quick-actions">
-        <button className="sidebar-compose" onClick={onNewDocument}><Pencil size={15} /> 新建文稿</button>
-        <button className="sidebar-open" onClick={onPickFile} title="打开文件 (Ctrl+O)"><FileText size={15} /> 打开文件</button>
+        <button type="button" className="sidebar-compose" onClick={onNewDocument}><Pencil size={14} /> 新建文稿</button>
+        <button type="button" className="sidebar-open" onClick={onPickFile} title="打开文件 (Ctrl+O)"><FileText size={14} /> 打开文件</button>
       </div>
 
       {workspace ? (
         <>
           <div className="sidebar-actions">
-            <button className="small-action" onClick={() => onCreateFile(parentForCreate)}>
-              <FilePlus2 size={15} /> 文稿
-            </button>
-            <button className="small-action" onClick={() => onCreateFolder(parentForCreate)}>
-              <FolderPlus size={15} /> 文件夹
-            </button>
-            <button className="icon-button quiet small" title="刷新文件树" onClick={onRefresh}>
+            <div className="sidebar-create-group" role="group" aria-label="新建">
+              <button type="button" className="small-action" onClick={() => onCreateFile(parentForCreate)}>
+                <FilePlus2 size={13} /> 文稿
+              </button>
+              <button type="button" className="small-action" onClick={() => onCreateFolder(parentForCreate)}>
+                <FolderPlus size={13} /> 文件夹
+              </button>
+            </div>
+            <button type="button" className="icon-button quiet small sidebar-refresh" title="刷新文件树" aria-label="刷新文件树" onClick={onRefresh}>
               <RefreshCw size={14} />
             </button>
           </div>
 
           <label className="search-box">
-            <Search size={15} />
+            <Search size={14} aria-hidden="true" />
             <input
+              ref={searchInputRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索标题或正文"
               aria-label="搜索标题或正文"
               spellCheck={false}
             />
-            {searching && <span className="search-pulse" />}
+            {searching && <span className="search-pulse" aria-hidden="true" />}
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="清除搜索"
+                title="清除搜索"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => { setQuery(""); searchInputRef.current?.focus(); }}
+              >
+                <X size={12} />
+              </button>
+            )}
           </label>
 
           <div className="sidebar-scroll">
@@ -425,7 +473,7 @@ export default function Sidebar({
                   <div className="sidebar-search-error" role="alert">
                     <AlertCircle size={18} />
                     <p>{searchError}</p>
-                    <button className="small-action" onClick={() => setSearchNonce((value) => value + 1)}>
+                    <button type="button" className="small-action" onClick={() => setSearchNonce((value) => value + 1)}>
                       重试
                     </button>
                   </div>
@@ -434,6 +482,7 @@ export default function Sidebar({
                     {results.items.map((node) => (
                       <button
                         key={node.path}
+                        type="button"
                         className="search-result"
                         onClick={() => onOpenFile(node.path)}
                         title={node.path}
@@ -466,7 +515,7 @@ export default function Sidebar({
                     focusedPath={focusedPath}
                     expanded={expanded}
                     onToggle={toggle}
-                    onOpen={onOpenFile}
+                    onOpen={openFile}
                     onContextMenu={openContextMenu}
                     onFocus={setFocusedPath}
                   />
@@ -484,7 +533,7 @@ export default function Sidebar({
             <div className="sidebar-empty-mark"><FolderOpen size={18} strokeWidth={1.5} /></div>
             <h2>连接一个文件夹</h2>
             <p>浏览、搜索并管理其中的 Markdown 文稿。</p>
-            <button className="primary-button" onClick={onOpenFolder}>选择文件夹</button>
+            <button type="button" className="primary-button sidebar-empty-cta" onClick={onOpenFolder}>选择文件夹</button>
           </div>
           {recent && recent.length > 0 && onOpenRecent && (
             <div className="sidebar-recent">
@@ -506,6 +555,7 @@ export default function Sidebar({
         </div>
       )}
 
+      <div className="sidebar-safe">
       <button
         type="button"
         className="recovery-entry"
@@ -521,24 +571,25 @@ export default function Sidebar({
       </button>
 
       <div className="sidebar-storage">
-        <HardDrive size={13} />
+        <HardDrive size={13} aria-hidden="true" />
         <div><strong>本地存储 · 备份已开启</strong><small>文稿与设置仅保存在本机</small></div>
       </div>
 
       <div className="sidebar-footer">
         {workspace && (
-          <button className="open-folder-link" onClick={onOpenFolder}>
-            <FolderOpen size={14} />
+          <button type="button" className="open-folder-link" onClick={onOpenFolder}>
+            <FolderOpen size={13} />
             切换工作区
           </button>
         )}
-        <span className="local-note"><HardDrive size={12} />本地存储</span>
+        <span className="local-note"><HardDrive size={12} aria-hidden="true" />本地存储</span>
+      </div>
       </div>
 
       {menuPresence.present && visibleMenu && (
         <div
           ref={menuRef}
-          className="context-menu"
+          className="context-menu sidebar-menu"
           data-state={menuPresence.closing ? "closing" : "open"}
           style={{ left: visibleMenu.x, top: visibleMenu.y }}
           role="menu"
@@ -568,6 +619,9 @@ export default function Sidebar({
           </button>
         </div>
       )}
-    </aside>
+      </aside>
+    </>
   );
 }
+
+export default memo(Sidebar);

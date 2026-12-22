@@ -1,10 +1,19 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+// R4 cascade: tokens → legacy base → shell → component layers (last wins).
+import "./theme/tokens.css";
 import "./styles.css";
 import "./ios.css";
 import "./daynight.css";
 import "./studio.css";
+import "./styles/shell.css";
+import "./styles/sidebar.css";
+import "./styles/outline.css";
+import "./styles/overlays.css";
+import "./styles/source-editor.css";
+import "./styles/rich-editor.css";
+import "./styles/finish.css";
 import {
   installWindowProbe,
   metricsEnabled,

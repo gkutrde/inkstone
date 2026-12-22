@@ -49,6 +49,13 @@ def main() -> int:
 
         mode = page.locator(".mode-switch")
         assert mode.get_attribute("data-mode") == "rich"
+        initial_thumb = page.evaluate("""() => {
+          const cs = getComputedStyle(document.querySelector('.mode-switch'), '::before');
+          const x = cs.transform === 'none' ? 0 : new DOMMatrixReadOnly(cs.transform).m41;
+          const durations = cs.transitionDuration.split(',').map(v => v.trim()).map(v => v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000).filter(n => Number.isFinite(n));
+          return { x, maxDurationMs: durations.length ? Math.max(...durations) : 0 };
+        }""")
+        assert initial_thumb["maxDurationMs"] > 0, f"正常模式分段滑块缺少非零过渡：{initial_thumb}"
         mode.locator("button").nth(1).click()
         page.wait_for_selector(".source-editor-shell .cm-editor", timeout=20000)
         page.wait_for_timeout(320)
@@ -57,7 +64,7 @@ def main() -> int:
           const value = getComputedStyle(document.querySelector('.mode-switch'), '::before').transform;
           return value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41;
         }""")
-        assert source_x > 10, f"分段滑块未移动：{source_x}"
+        assert source_x - initial_thumb["x"] > 1, f"分段滑块未移动：{initial_thumb['x']} -> {source_x}"
         checks.append("分段控件滑块连续移动")
         mode.locator("button").nth(0).click()
         page.wait_for_selector(".milkdown .ProseMirror", timeout=20000)
@@ -198,8 +205,13 @@ def main() -> int:
         rp.goto(args.url, wait_until="networkidle")
         rp.locator(".command-trigger").click()
         rp.wait_for_selector(".command-dialog")
-        duration = rp.evaluate("() => getComputedStyle(document.querySelector('.command-dialog')).animationDuration")
-        assert "0.00001" in duration or duration == "1e-05s", f"减少动态效果仍执行长动画：{duration}"
+        motion = rp.evaluate("""() => {
+          const cs = getComputedStyle(document.querySelector('.command-dialog'));
+          const toMs = (list) => list.split(',').map(v => v.trim()).filter(Boolean).map(v => v.endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000).filter(n => Number.isFinite(n));
+          return { animMs: toMs(cs.animationDuration), transMs: toMs(cs.transitionDuration), delayMs: [...toMs(cs.animationDelay), ...toMs(cs.transitionDelay)] };
+        }""")
+        durations = motion["animMs"] + motion["transMs"] + motion["delayMs"]
+        assert durations and max(durations) <= 0.011, f"减少动态效果仍执行长动画：{motion}"
         rp.keyboard.press("Escape")
         rp.wait_for_selector(".command-backdrop", state="detached", timeout=300)
         assert rp.locator('.command-backdrop[data-state="closing"]').count() == 0

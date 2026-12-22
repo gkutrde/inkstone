@@ -38,7 +38,7 @@ export default function ToastNotification({ toast, onClose }: ToastNotificationP
             : <Info size={16} />}
       </span>
       <span className="toast-message">{visibleToast.message}</span>
-      <button className="toast-close" aria-label="关闭通知" onClick={onClose}>
+      <button type="button" className="toast-close" aria-label="关闭通知" onClick={onClose}>
         <X size={13} />
       </button>
     </div>

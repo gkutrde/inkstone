@@ -1,55 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Inkstone 青花瓷盘标识">
-  <g transform="scale(0.125)">
   <defs>
-    <radialGradient id="porcelain" cx="0.34" cy="0.25" r="0.88">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="0.46" stop-color="#F8FBFF"/>
-      <stop offset="0.81" stop-color="#E3EEF8"/>
-      <stop offset="1" stop-color="#C9DAED"/>
+    <radialGradient id="porcelain" cx="0.36" cy="0.28" r="0.86">
+      <stop offset="0" stop-color="#FDFBF7"/>
+      <stop offset="0.56" stop-color="#F6F1E6"/>
+      <stop offset="1" stop-color="#E8E0CF"/>
     </radialGradient>
-    <linearGradient id="cobaltRim" x1="188" y1="130" x2="842" y2="900" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4D83CD"/>
-      <stop offset="0.42" stop-color="#2A5CA8"/>
-      <stop offset="1" stop-color="#153B7B"/>
+    <linearGradient id="cobaltRim" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3D74A6"/>
+      <stop offset="0.5" stop-color="#2C5B84"/>
+      <stop offset="1" stop-color="#1F4466"/>
     </linearGradient>
-    <linearGradient id="brush" x1="712" y1="272" x2="318" y2="792" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4079C9"/>
-      <stop offset="0.4" stop-color="#2C63B2"/>
-      <stop offset="0.76" stop-color="#1D4B95"/>
-      <stop offset="1" stop-color="#143770"/>
+    <linearGradient id="brush" x1="52" y1="30" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#33322E"/>
+      <stop offset="0.45" stop-color="#252421"/>
+      <stop offset="1" stop-color="#1F1E1B"/>
     </linearGradient>
-    <radialGradient id="glaze" cx="0.3" cy="0.21" r="0.67">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
-      <stop offset="0.52" stop-color="#FFFFFF" stop-opacity="0.24"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0.74" stop-color="#143E7C" stop-opacity="0.04"/>
-      <stop offset="0.9" stop-color="#143E7C" stop-opacity="0.15"/>
-      <stop offset="1" stop-color="#0D2E65" stop-opacity="0.32"/>
-    </radialGradient>
-    <clipPath id="dish"><circle cx="512" cy="512" r="451"/></clipPath>
   </defs>
-  <circle cx="512" cy="512" r="459" fill="#153B7B" opacity="0.13"/>
-  <circle cx="512" cy="512" r="452" fill="url(#porcelain)"/>
-  <g clip-path="url(#dish)">
-    <circle cx="512" cy="512" r="450" fill="url(#glaze)"/>
-    <circle cx="512" cy="512" r="448" fill="url(#shade)"/>
-    <circle cx="512" cy="512" r="422" fill="none" stroke="url(#cobaltRim)" stroke-width="56"/>
-    <circle cx="512" cy="512" r="384" fill="none" stroke="#3B6DB5" stroke-opacity="0.33" stroke-width="8"/>
-    <g transform="rotate(0 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(45 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(90 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(135 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(180 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(225 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(270 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(315 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <circle cx="512" cy="512" r="24" fill="#F9FCFF" fill-opacity="0.94"/>
-    <path d="M140 363C171 235 270 155 381 127" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="20" stroke-linecap="round"/>
-    <path d="M804 226C852 288 889 365 899 446" fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="7" stroke-linecap="round"/>
-  </g>
-  <circle cx="512" cy="512" r="450" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="7"/>
-
-  </g>
+  <circle cx="64" cy="64" r="62" fill="url(#cobaltRim)"/>
+  <circle cx="64" cy="64" r="51" fill="url(#porcelain)"/>
+  <path d="M33 60a31 31 0 0 0 62 0" fill="none" stroke="#2C5B84" stroke-width="11.5" stroke-linecap="round"/>
+  <path d="M64 30C64 30 49 48 49 60a15 15 0 0 0 30 0c0-12-15-30-15-30Z" fill="url(#brush)"/>
 </svg>

@@ -1,0 +1,2 @@
+// Test-only resource: embed the same Common Controls v6 dependency as Tauri's executable.
+1 24 "app.manifest"

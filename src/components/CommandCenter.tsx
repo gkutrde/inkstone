@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Clock3, Command as CommandIcon, CornerDownLeft, Search } from "./IosIcons";
+import { Search } from "lucide-react";
+import { Clock3, CornerDownLeft } from "./IosIcons";
 import { useModalA11y } from "../lib/useModalA11y";
 import { isImeKeyEvent } from "../lib/keyboard";
 import { OVERLAY_EXIT_MS, prefersReducedMotion, useAnimatedClose } from "../lib/useAnimatedClose";
@@ -129,7 +130,7 @@ export default function CommandCenter({ actions, onClose }: CommandCenterProps) 
         tabIndex={-1}
       >
         <div className="command-search-row">
-          <CommandIcon size={18} aria-hidden="true" />
+          <Search size={16} strokeWidth={1.8} aria-hidden="true" />
           <input
             ref={inputRef}
             value={query}
@@ -159,7 +160,7 @@ export default function CommandCenter({ actions, onClose }: CommandCenterProps) 
               }
             }}
           />
-          <kbd>Ctrl K</kbd>
+          <kbd>Esc</kbd>
         </div>
         <div ref={resultsRef} className="command-results" id="command-listbox" role="listbox" aria-label="可用命令">
           {ranked.map((item, index) => {
@@ -170,6 +171,7 @@ export default function CommandCenter({ actions, onClose }: CommandCenterProps) 
               <div key={item.action.id}>
                 {showSection && <div className="command-section-label">{section}</div>}
                 <button
+                  type="button"
                   id={"command-option-" + item.action.id}
                   className={"command-option" + (index === activeIndex ? " is-active" : "")}
                   role="option"
@@ -177,7 +179,7 @@ export default function CommandCenter({ actions, onClose }: CommandCenterProps) 
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => execute(index)}
                 >
-                  <span className="command-option-icon">
+                  <span className="command-option-icon" aria-hidden="true">
                     {item.isRecent ? <Clock3 size={16} /> : item.action.icon}
                   </span>
                   <span className="command-option-copy">
@@ -205,6 +207,7 @@ export default function CommandCenter({ actions, onClose }: CommandCenterProps) 
           <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
           <span><kbd>Enter</kbd> 执行</span>
           <span><kbd>Esc</kbd> 关闭</span>
+          <span className="command-footer-count" aria-live="polite">{ranked.length} 条命令</span>
         </div>
       </div>
     </div>

@@ -1,0 +1,2015 @@
+/* Inkstone R4 · 富文本纸面排版与 Crepe 皮肤
+ * ---------------------------------------------------------------------------
+ * 责任：只负责 .rich-editor-shell 内的书卷排印、内容块（代码/表格/图片/
+ * 公式/Mermaid）与 Crepe 编辑器浮层。外壳、令牌和全局 overlay 不在此处。
+ *
+ * 约定
+ * - 所有颜色、字体、圆角、阴影、模糊只消费 src/theme/tokens.css 的公开令牌。
+ * - 本文件由主入口在 tokens.css / 旧层之后导入，不在 RichEditor.tsx 引入。
+ * - --editor-font-size / --reading-measure 来自 App.tsx 用户设置，不能写死覆盖。
+ * - Crepe / Milkdown 的 DOM 由库拥有：这里不改 display:none 以外的结构，
+ *   表格 handle/button-group、selectedCell、language-picker、codemirror-host
+ *   等类名全部原样保留。
+ * - 旧四层里有少量 !important（标题字重）和 JS 行内材质（语言菜单容器）；
+ *   只在这些精确位置用 !important，其余靠令牌与作用域优先级自然胜出。
+ */
+
+/* ── 00. 局部解析别名（不定义任何主题色值） ─────────────────────────────── */
+html[data-theme] .rich-editor-shell {
+  --r4e-paper: var(--bg-paper);
+  --r4e-surface: var(--bg-surface);
+  --r4e-subtle: var(--bg-subtle);
+  --r4e-active: var(--bg-active);
+  --r4e-popover: var(--bg-popover);
+  --r4e-popover-blur: var(--blur-popover);
+  --r4e-text: var(--text-primary);
+  --r4e-text-2: var(--text-secondary);
+  --r4e-text-3: var(--text-tertiary);
+  --r4e-accent: var(--accent);
+  --r4e-accent-soft: var(--accent-soft);
+  --r4e-link: var(--text-link);
+  --r4e-border: var(--border-subtle);
+  --r4e-border-strong: var(--border-strong);
+  --r4e-focus: var(--border-focus);
+  --r4e-on-accent: var(--text-on-accent);
+  --r4e-danger: var(--danger);
+  --r4e-serif: var(--font-serif);
+  --r4e-heading: var(--font-heading);
+  --r4e-ui: var(--font-ui);
+  --r4e-mono: var(--font-mono);
+  --r4e-code-bg: var(--code-bg);
+  --r4e-code-fg: var(--code-fg);
+  --r4e-code-muted: var(--code-muted);
+  --r4e-code-wash: var(--code-wash);
+  --r4e-shadow-xs: var(--shadow-xs);
+  --r4e-shadow-md: var(--shadow-md);
+  --r4e-ease: var(--ease-out);
+  position: relative;
+  color-scheme: inherit;
+}
+
+/* ── 01. 纸面与正文：温润宋体，层级靠墨色、字重和留白 ──────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown {
+  --crepe-color-background: transparent;
+  --crepe-color-on-background: var(--r4e-text);
+  --crepe-color-surface: var(--r4e-popover);
+  --crepe-color-surface-low: var(--r4e-surface);
+  --crepe-color-on-surface: var(--r4e-text);
+  --crepe-color-on-surface-variant: var(--r4e-text-2);
+  --crepe-color-outline: var(--r4e-border-strong);
+  --crepe-color-primary: var(--r4e-accent);
+  --crepe-color-secondary: var(--r4e-subtle);
+  --crepe-color-on-secondary: var(--r4e-text);
+  --crepe-color-inverse: var(--r4e-text);
+  --crepe-color-on-inverse: var(--r4e-paper);
+  --crepe-color-inline-code: var(--r4e-text);
+  --crepe-color-error: var(--r4e-danger);
+  --crepe-color-hover: var(--r4e-subtle);
+  --crepe-color-selected: var(--r4e-accent-soft);
+  --crepe-color-inline-area: var(--r4e-subtle);
+  --crepe-base-font-size: var(--editor-font-size, 17px);
+  --crepe-font-title: var(--r4e-heading);
+  --crepe-font-default: var(--r4e-serif);
+  --crepe-font-code: var(--r4e-mono);
+  --crepe-shadow-1: var(--r4e-shadow-xs);
+  --crepe-shadow-2: var(--r4e-shadow-md);
+  background: transparent;
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: min(var(--reading-measure, 740px), calc(100% - clamp(44px, 6vw, 96px)));
+  min-height: calc(100vh - 150px);
+  margin: 0 auto;
+  padding: clamp(30px, 4.2vh, 44px) 0 150px;
+  background: var(--r4e-paper);
+  color: var(--r4e-text);
+  font-family: var(--r4e-serif);
+  font-size: var(--editor-font-size, 17px);
+  font-weight: 400;
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  caret-color: var(--r4e-accent);
+  outline: none;
+  overflow-wrap: break-word;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror > *:first-child {
+  margin-top: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror p {
+  margin: 0.85em 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror > p {
+  padding: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror strong {
+  color: var(--r4e-text);
+  font-weight: 650;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror em {
+  font-style: italic;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror s,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror del {
+  color: var(--r4e-text-2);
+  text-decoration-color: color-mix(in srgb, var(--r4e-text) 36%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror mark {
+  padding: 0.04em 0.14em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--r4e-accent) 18%, transparent);
+  color: inherit;
+}
+
+/* 标题：宋体墨色，不把青花亮蓝涂在正文标题上。字重必须压过旧层的 !important。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  padding: 0;
+  color: var(--r4e-text);
+  font-family: var(--r4e-heading);
+  font-weight: 600 !important;
+  letter-spacing: 0.015em;
+  line-height: 1.42;
+  text-indent: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h1 {
+  margin: 0.4em 0 0.65em;
+  font-size: 1.85em;
+  font-weight: 700 !important;
+  line-height: 1.35;
+  letter-spacing: 0.012em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h2 {
+  margin: 1.5em 0 0.5em;
+  font-size: 1.42em;
+  line-height: 1.4;
+  letter-spacing: 0.016em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h3 {
+  margin: 1.3em 0 0.42em;
+  font-size: 1.18em;
+  line-height: 1.46;
+  letter-spacing: 0.018em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h4 {
+  margin: 1.15em 0 0.34em;
+  font-size: 1.06em;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h5,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h6 {
+  margin: 1.05em 0 0.32em;
+  font-size: 0.98em;
+  line-height: 1.55;
+  letter-spacing: 0.03em;
+  color: var(--r4e-text-2);
+}
+
+/* 标题折叠/装饰 widget 与空标题占位只继承标题字体，不改变外层排版流。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) :is(.ProseMirror-widget, .heading-fold, .heading-placeholder) {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :is(.placeholder, .crepe-placeholder)::before {
+  color: var(--r4e-text-3);
+  opacity: 1;
+  font-family: var(--r4e-serif);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: inherit;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror ::selection {
+  background: color-mix(in srgb, var(--r4e-accent) 18%, transparent);
+}
+
+/* ── 02. 引用、链接与分隔线 ──────────────────────────────────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror a {
+  color: var(--r4e-link);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 0.075em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  transition: color 120ms var(--r4e-ease), text-decoration-color 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror a:hover {
+  color: color-mix(in srgb, var(--r4e-link) 82%, var(--r4e-text));
+  text-decoration-color: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror a:focus-visible {
+  outline: 2px solid var(--r4e-focus);
+  outline-offset: 2px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror blockquote {
+  margin: 1.2em 0;
+  padding: 13px 16px 13px 19px;
+  border: 0;
+  border-left: 2px solid var(--r4e-accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--r4e-subtle);
+  box-shadow: none;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-serif);
+  font-size: 1em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.78;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror blockquote p {
+  margin: 0.32em 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror blockquote > :first-child {
+  margin-top: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror blockquote blockquote {
+  margin: 0.8em 0;
+  border-color: var(--r4e-border-strong);
+  background: color-mix(in srgb, var(--r4e-paper) 42%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror hr {
+  width: 100%;
+  height: 0;
+  margin: 2em auto;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--r4e-border-strong);
+  background: none;
+  clear: both;
+}
+
+/* ── 03. 行内代码：浅暖灰纸屑，不是深色代码底，也不是亮蓝字 ─────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :not(pre) > code {
+  margin: 0 0.08em;
+  padding: 0.12em 0.36em;
+  border: 0.5px solid var(--r4e-border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--r4e-text) 7%, transparent);
+  color: var(--r4e-text);
+  font-family: var(--r4e-mono);
+  font-size: 0.85em;
+  font-weight: 400;
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  vertical-align: 0.02em;
+}
+
+/* ── 04. 列表与任务列表 ──────────────────────────────────────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :is(ul, ol) {
+  margin: 0.8em 0;
+  padding-left: 1.5em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror li {
+  margin: 0.27em 0;
+  padding-left: 0.08em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror ul {
+  list-style-type: disc;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror ul ul {
+  list-style-type: square;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror ul ul ul {
+  list-style-type: circle;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror li::marker {
+  color: color-mix(in srgb, var(--r4e-text) 60%, transparent);
+  font-family: var(--r4e-ui);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+  margin: 0.25em 0;
+  padding-left: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper {
+  flex: 0 0 20px;
+  width: 20px;
+  height: auto;
+  padding: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  color: color-mix(in srgb, var(--r4e-text) 60%, transparent);
+  font: inherit;
+  user-select: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label {
+  flex: none;
+  width: max-content;
+  height: auto;
+  padding: 0;
+  display: block;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  text-align: right;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper .label svg {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.125em;
+  fill: currentColor;
+}
+
+/* Crepe 的 bullet 默认是整枚三横图标；收成真正的墨点/方点/短横。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.bullet svg {
+  display: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.bullet::before {
+  content: "";
+  display: inline-block;
+  width: 0.25em;
+  height: 0.25em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.2em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .children .label-wrapper > .label.bullet::before {
+  width: 0.22em;
+  height: 0.22em;
+  border-radius: 1px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .children .children .label-wrapper > .label.bullet::before {
+  width: 0.4em;
+  height: 0.11em;
+  border-radius: 0.06em;
+  vertical-align: 0.24em;
+}
+
+/* 有序编号保留等宽数字，颜色和正文同族。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.ordered {
+  font-family: var(--r4e-ui);
+  font-size: 0.89em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
+}
+
+/* 任务项：16px 纸底方框、克制圆角、完成态用靛青实底 + 对勾反色。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item:has(> .label-wrapper > .label.checked),
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item:has(> .label-wrapper > .label.unchecked) {
+  align-items: flex-start;
+  gap: 0.42em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item:has(> .label-wrapper > .label.checked) > .label-wrapper,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item:has(> .label-wrapper > .label.unchecked) > .label-wrapper {
+  flex: 0 0 22px;
+  width: 22px;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding-top: calc((1.85em - 16px) / 2);
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label:is(.checked, .unchecked) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1.5px solid var(--r4e-border-strong);
+  border-radius: 4px;
+  background: var(--r4e-paper);
+  color: var(--r4e-text-3);
+  cursor: pointer;
+  transition: background-color 120ms var(--r4e-ease), border-color 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label:is(.checked, .unchecked) svg {
+  display: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.unchecked:hover {
+  border-color: var(--r4e-accent);
+  background: var(--r4e-accent-soft);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.checked {
+  border-color: var(--r4e-accent);
+  background: var(--r4e-accent);
+  color: var(--r4e-on-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.checked::after {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 4.5px;
+  border-left: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .children {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .children > .content-dom > p,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .children > p {
+  margin: 0.1em 0;
+  padding: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .children > .content-dom > :first-child {
+  margin-top: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .children > .ProseMirror-widget {
+  line-height: 1.85;
+}
+
+/* ── 05. 代码块：纸上一块深墨。紧凑工具行 + CodeMirror 内滚动 ───────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block {
+  /* Re-resolve the code aliases at the code-block boundary. The shell-level aliases
+     were computed against the dark day surface, so a light-paper palette applied only
+     to --code-* would leave uncoloured punctuation/inherited text with its light ink. */
+  --r4e-code-bg: var(--code-bg);
+  --r4e-code-fg: var(--code-fg);
+  --r4e-code-muted: var(--code-muted);
+  --r4e-code-wash: var(--code-wash);
+  position: relative;
+  margin: 1.3em 0;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid color-mix(in srgb, var(--r4e-code-fg) 14%, transparent);
+  border-radius: 10px;
+  background: var(--r4e-code-bg);
+  color: var(--r4e-code-fg);
+  box-shadow: var(--r4e-shadow-xs);
+  font-family: var(--r4e-mono);
+  font-size: var(--editor-font-size, 17px);
+  line-height: 1.55;
+}
+
+html[data-theme="night"][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block {
+  border-color: var(--r4e-border-strong);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  gap: 8px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--r4e-code-fg) 11%, transparent);
+  background: transparent;
+  color: var(--r4e-code-muted);
+  line-height: 1;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools :is(.language-button, .copy-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 24px;
+  min-width: 24px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-code-muted);
+  font-family: var(--r4e-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  opacity: 1;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools .tools-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools .tools-button-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-code-muted);
+  font-family: var(--r4e-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  opacity: 1;
+  cursor: pointer;
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools :is(.language-button, .copy-button):hover,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools .language-button[data-expanded="true"],
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools .tools-button-group button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--r4e-code-fg);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools button:focus-visible {
+  outline: 1.5px solid var(--r4e-code-fg);
+  outline-offset: 1px;
+  color: var(--r4e-code-fg);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools .language-button .expand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .tools svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .codemirror-host {
+  max-height: 420px;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 0 0 10px 10px;
+  background: transparent;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-editor {
+  background: transparent;
+  color: var(--r4e-code-fg);
+  outline: none;
+  border-radius: 0 0 10px 10px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-scroller {
+  padding: 12px 16px;
+  background: transparent;
+  color: var(--r4e-code-fg);
+  font-family: var(--r4e-mono);
+  font-size: 0.86em;
+  line-height: 1.65;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-content {
+  padding: 0;
+  color: var(--r4e-code-fg);
+  caret-color: var(--r4e-code-fg);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-line {
+  min-height: 0;
+  padding: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-gutters {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 36px;
+  box-sizing: border-box;
+  width: 36px;
+  min-width: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--r4e-code-muted);
+  box-shadow: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-lineNumbers {
+  flex: 0 1 26px;
+  box-sizing: border-box;
+  width: 26px;
+  min-width: 22px;
+  color: var(--r4e-code-muted);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-lineNumbers .cm-gutterElement {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 4px 0 0;
+  background: transparent;
+  color: var(--r4e-code-muted);
+  font-size: 1em;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  letter-spacing: 0;
+  text-align: right;
+  opacity: 0.6;
+  transition: opacity 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-activeLineGutter {
+  border: 0;
+  background: transparent;
+  color: var(--r4e-code-fg);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* 折叠箭头独占 10px，不再叠在行号列上；静止时只留很淡的存在感。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-foldGutter {
+  flex: 0 0 10px;
+  width: 10px;
+  min-width: 10px;
+  margin-left: auto;
+  color: var(--r4e-code-muted);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-foldGutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  padding: 0;
+  color: var(--r4e-code-muted);
+  font-size: 10px;
+  line-height: inherit;
+  opacity: 0;
+  transition: opacity 120ms var(--r4e-ease), color 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block:hover .cm-foldGutter .cm-gutterElement,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block:focus-within .cm-foldGutter .cm-gutterElement {
+  opacity: 0.5;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-foldGutter .cm-gutterElement:hover {
+  color: var(--r4e-code-fg);
+  opacity: 1;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-activeLine {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block :is(.cm-cursor, .cm-dropCursor) {
+  border-left-color: var(--r4e-code-fg);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block :is(.cm-selectionBackground, .cm-content ::selection) {
+  background: color-mix(in srgb, var(--r4e-code-fg) 20%, transparent) !important;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-tooltip {
+  border: 1px solid var(--r4e-border-strong);
+  border-radius: 6px;
+  background: var(--r4e-code-bg);
+  color: var(--r4e-code-fg);
+  box-shadow: var(--r4e-shadow-md);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .milkdown-code-block-placeholder {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--r4e-code-muted);
+  font-family: var(--r4e-mono);
+  font-size: 0.86em;
+  line-height: 1.65;
+}
+
+/* 未启用 Crepe 内嵌编辑时的纯 pre 兜底，也保持同一墨块。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror pre {
+  margin: 1.3em 0;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--r4e-code-fg) 14%, transparent);
+  border-radius: 10px;
+  background: var(--r4e-code-bg);
+  color: var(--r4e-code-fg);
+  box-shadow: var(--r4e-shadow-xs);
+  font-family: var(--r4e-mono);
+  font-size: 0.86em;
+  line-height: 1.65;
+  overflow: auto;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror pre code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+/* LaTeX code_block 的原生 KaTeX 预览嵌在墨块底部，换回纸面。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .preview-panel {
+  margin: 8px;
+  padding: 0;
+  overflow-x: auto;
+  border: 1px solid var(--r4e-border);
+  border-radius: 8px;
+  background: var(--r4e-paper);
+  color: var(--r4e-text);
+  text-align: center;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .preview-panel :is(.preview-label, .preview-divider) {
+  display: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .preview-panel .preview {
+  padding: 12px 16px;
+  overflow-x: auto;
+  color: var(--r4e-text);
+  font-family: var(--r4e-serif);
+  font-size: 1rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* ── 06. 语言选择器：外层由 floating-ui 行内饰为透明，材质落在列表内层 ── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker {
+  padding: 0 !important;
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .list-wrapper {
+  box-sizing: border-box;
+  width: 244px;
+  max-width: calc(100vw - 16px);
+  padding-top: 0;
+  overflow: hidden;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 8px 5px;
+  padding: 6px 8px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 7px;
+  outline: none;
+  background: var(--r4e-subtle);
+  box-shadow: none;
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box:focus-within {
+  border-color: var(--r4e-focus);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--r4e-accent-soft);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box .search-input {
+  width: 100%;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--r4e-text);
+  font-family: var(--r4e-ui);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box .search-input::placeholder {
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box .clear-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box .clear-icon:hover {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .search-box .clear-icon svg {
+  width: 14px;
+  height: 14px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list {
+  height: 410px;
+  margin: 0;
+  padding: 0 4px 6px;
+  background: transparent;
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 1px 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list-item:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list-item.no-result {
+  cursor: default;
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list-item .leading,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .language-picker .language-list-item .leading svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--r4e-text-3);
+  fill: currentColor;
+}
+
+/* ── 07. 表格：独立紧凑的 UI 密度，不继承正文 1.85 行程 ─────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block {
+  position: relative;
+  margin: 1.3em 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .table-wrapper {
+  overflow-x: auto;
+  overflow-y: visible;
+  border: 1px solid var(--r4e-border);
+  border-radius: 8px;
+  background: var(--r4e-paper);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td) {
+  min-width: 88px;
+  padding: 7px 12px;
+  border: 0;
+  border-right: 1px solid var(--r4e-border);
+  border-bottom: 1px solid var(--r4e-border);
+  background: transparent;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td):last-child {
+  border-right: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block th {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+  font-weight: 600;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td) p {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block tr:hover td {
+  background: color-mix(in srgb, var(--r4e-text) 2.5%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td):focus-within {
+  background: color-mix(in srgb, var(--r4e-accent-soft) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td).selectedCell {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r4e-accent) 72%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block :is(th, td).selectedCell::after {
+  background: var(--r4e-accent-soft);
+  opacity: 0.72;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block svg {
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle {
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-3);
+  box-shadow: none;
+  transition: background-color 120ms var(--r4e-ease), color 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle:hover {
+  background: var(--r4e-accent-soft);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-2);
+  cursor: pointer;
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group button svg {
+  width: 15px;
+  height: 15px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group button:hover:not(:disabled) {
+  border-radius: 6px;
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group button:active:not(:disabled) {
+  background: var(--r4e-accent-soft);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group button:disabled {
+  color: var(--r4e-text-3);
+  opacity: 0.36;
+  cursor: default;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .line-handle {
+  background: color-mix(in srgb, var(--r4e-accent) 66%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .line-handle .add-button {
+  border: 1px solid var(--r4e-border);
+  border-radius: 6px;
+  background: var(--r4e-popover);
+  color: var(--r4e-accent);
+  box-shadow: var(--r4e-shadow-xs);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur));
+  backdrop-filter: blur(var(--r4e-popover-blur));
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease), border-color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .line-handle .add-button:hover {
+  border-color: color-mix(in srgb, var(--r4e-accent) 34%, var(--r4e-border));
+  background: color-mix(in srgb, var(--r4e-accent-soft) 82%, var(--r4e-popover));
+  color: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .line-handle .add-button svg {
+  width: 14px;
+  height: 14px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .drag-preview {
+  background: var(--r4e-surface);
+  opacity: 0.38;
+  outline: 1px solid var(--r4e-accent);
+}
+
+/* RichEditor 自带方向条：保持固定 34px 高 / 470px 宽，防止与 JS 定位常量错位。 */
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar {
+  box-sizing: border-box;
+  width: 470px;
+  max-width: calc(100vw - 16px);
+  height: 34px;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  font-family: var(--r4e-ui);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 4px;
+  gap: 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 100ms var(--r4e-ease), color 100ms var(--r4e-ease), transform 100ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: currentColor;
+  opacity: 0.72;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button:hover:not(:disabled) {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button[aria-pressed="true"] {
+  background: var(--r4e-accent-soft);
+  color: var(--r4e-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r4e-accent) 22%, transparent);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button[aria-pressed="true"] svg {
+  opacity: 1;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button:disabled {
+  color: var(--r4e-text-3);
+  opacity: 0.4;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-button:focus-visible {
+  outline: 2px solid var(--r4e-focus);
+  outline-offset: 1px;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-quickbar .table-quickbar-separator {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--r4e-border);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .table-input-hint {
+  padding: 7px 12px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 9px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text-2);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  font-family: var(--r4e-ui);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* ── 08. 图片：纸上的图版 + 居中小字题注 ─────────────────────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  border-radius: 6px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block {
+  display: block;
+  margin: 1.6em 0;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .image-wrapper {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .image-wrapper img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block.selected > .image-wrapper {
+  border-radius: 8px;
+  outline: 2px solid var(--r4e-accent);
+  outline-offset: 3px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block.selected > .image-wrapper::before {
+  background: transparent;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline.selected {
+  border-radius: 5px;
+  background: none;
+  outline: 2px solid var(--r4e-accent);
+  outline-offset: 2px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .caption-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 8px auto 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r4e-text-3);
+  font-family: var(--r4e-ui);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0.03em;
+  text-align: center;
+  caret-color: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .caption-input::placeholder {
+  color: var(--r4e-text-3);
+  opacity: 0.8;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .caption-input:focus {
+  background: var(--r4e-subtle);
+  outline: none;
+  color: var(--r4e-text-2);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .image-wrapper .operation {
+  right: 9px;
+  top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 9px;
+  background: var(--r4e-popover);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  opacity: 0;
+  transition: opacity 130ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block:hover > .image-wrapper .operation,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block:focus-within > .image-wrapper .operation {
+  opacity: 1;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-wrapper .operation > .operation-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-2);
+  opacity: 1;
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-wrapper .operation > .operation-item:hover {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-wrapper .operation > .operation-item svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-wrapper .image-resize-handle {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .image-edit {
+  align-items: center;
+  box-sizing: border-box;
+  height: auto;
+  min-height: 46px;
+  padding: 9px 10px 9px 12px;
+  gap: 10px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-surface);
+  box-shadow: var(--r4e-shadow-xs);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .image-icon,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .image-icon svg {
+  color: var(--r4e-text-3);
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .image-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .link-importer .link-input-area {
+  color: var(--r4e-text);
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  line-height: 24px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .link-importer .placeholder {
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--r4e-accent);
+  color: var(--r4e-on-accent);
+  font-family: var(--r4e-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block .image-edit .confirm:hover {
+  background: var(--accent-hover);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline .empty-image-inline {
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 8px;
+  background: var(--r4e-surface);
+  color: var(--r4e-text-2);
+  box-shadow: var(--r4e-shadow-xs);
+  font-family: var(--r4e-ui);
+  font-size: 0.86em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline .empty-image-inline .image-icon,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline .empty-image-inline .image-icon svg {
+  color: var(--r4e-text-3);
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline .empty-image-inline .link-importer .placeholder {
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline .empty-image-inline .link-importer .placeholder .uploader {
+  color: var(--r4e-accent);
+  font-family: var(--r4e-ui);
+}
+
+/* ── 09. 数学、Mermaid：安静的纸面预览 ──────────────────────────────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror span[data-type="math_inline"] {
+  display: inline-block;
+  margin: 0 0.08em;
+  padding: 0 0.14em;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--r4e-text);
+  font-size: 1em;
+  line-height: 1.5;
+  vertical-align: baseline;
+  transition: background-color 120ms var(--r4e-ease), box-shadow 120ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror span[data-type="math_inline"]:hover,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror span[data-type="math_inline"].ProseMirror-selectednode,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror span[data-type="math_inline"]:focus-within {
+  background: var(--r4e-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--r4e-accent) 36%, transparent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror :is(.math-block, .katex-display) {
+  margin: 1.25em 0;
+  padding: 0.35em 0.5em;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 8px;
+  color: var(--r4e-text);
+  font-family: var(--r4e-serif);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .katex-display > .katex {
+  display: inline-block;
+  padding: 0.3em 0.35em;
+  color: inherit;
+  font-size: 1.08em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .ProseMirror-selectednode {
+  outline-color: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror [data-type="html"][data-value*="<!--"][data-value*="-->"] {
+  display: none;
+}
+
+/* Mermaid 预览由 mermaidPreview 插件挂在代码块末尾；只改容器外观，不碰 SVG 内部着色。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview {
+  display: block;
+  margin: 8px;
+  overflow: hidden;
+  border: 1px solid var(--r4e-border);
+  border-radius: 8px;
+  background: var(--r4e-paper);
+  color: var(--r4e-text);
+  font-family: var(--r4e-ui);
+  box-shadow: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview-label {
+  padding: 11px 16px 0;
+  color: var(--r4e-text-3);
+  font-family: var(--r4e-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview-body {
+  padding: 9px 16px 16px;
+  overflow-x: auto;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview[data-state="loading"] .mermaid-preview-body,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview[data-state="empty"] .mermaid-preview-body {
+  padding-top: 14px;
+  color: var(--r4e-text-3);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview[data-state="error"] .mermaid-preview-body {
+  color: var(--r4e-text);
+  text-align: left;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview-body svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview-error {
+  color: var(--r4e-danger);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .mermaid-preview-body small {
+  display: block;
+  margin-top: 4px;
+  color: var(--r4e-text-3);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+/* ── 10. Crepe 浮层家族：统一 popover 材质、发丝边与 28px 按钮 ─────────── */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  overflow: visible;
+  border: 1px solid var(--r4e-border) !important;
+  border-radius: 10px !important;
+  background: var(--r4e-popover) !important;
+  color: var(--r4e-text) !important;
+  box-shadow: var(--r4e-shadow-md) !important;
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .toolbar-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-2);
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .toolbar-item svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .toolbar-item:hover {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .toolbar-item.active {
+  background: var(--r4e-accent-soft);
+  color: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .toolbar-item.active svg {
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, [data-milkdown-component="toolbar"]) .divider {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--r4e-border);
+}
+
+/* Link preview / edit：共享一套浮层，只分别控制内部 link-display 与 input-area。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-link-preview > .link-preview, .milkdown-link-edit > .link-edit) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-preview > .link-preview > .link-display {
+  width: 240px;
+  padding: 0 4px;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  line-height: 24px;
+  text-decoration: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-preview > .link-preview > .link-display:hover {
+  color: var(--r4e-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--r4e-link) 50%, transparent);
+  text-underline-offset: 3px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-preview .link-preview > :is(.link-icon, .button),
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-edit .link-edit > .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-3);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-preview .link-preview > :is(.link-icon, .button):hover,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-edit .link-edit > .button:hover {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-link-preview, .milkdown-link-edit) .button > svg,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-preview .link-preview > .link-icon > svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-edit > .link-edit > .input-area {
+  width: 220px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--r4e-text);
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  line-height: 26px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-link-edit > .link-edit > .input-area::placeholder {
+  color: var(--r4e-text-3);
+}
+
+/* 数学内联编辑弹层（含其内部独立 ProseMirror，绝不能被正文规则撑成版心）。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit {
+  padding: 4px 5px 4px 9px;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .container {
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .container button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-2);
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .container button:hover {
+  background: var(--r4e-subtle);
+  color: var(--r4e-text);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .container button svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .ProseMirror {
+  display: block;
+  box-sizing: content-box;
+  width: auto;
+  min-width: 174px;
+  max-width: 294px;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--r4e-text);
+  font-family: var(--r4e-mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
+  caret-color: var(--r4e-accent);
+  outline: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-latex-inline-edit .ProseMirror p {
+  margin: 0;
+  line-height: 24px;
+}
+
+/* Block edit 左侧 add/drag 手柄：平时退后，悬停或聚焦才显出材质。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle {
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--r4e-text-3);
+  opacity: 0.34;
+  transition: opacity 140ms var(--r4e-ease), background-color 140ms var(--r4e-ease), border-color 140ms var(--r4e-ease), box-shadow 140ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle[data-show="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle:not([data-show="false"]):hover,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle:not([data-show="false"]):focus-within {
+  border-color: var(--r4e-border);
+  background: var(--r4e-popover);
+  box-shadow: var(--r4e-shadow-xs);
+  opacity: 1;
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur));
+  backdrop-filter: blur(var(--r4e-popover-blur));
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle .operation-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--r4e-text-3);
+  transition: background-color 110ms var(--r4e-ease), color 110ms var(--r4e-ease);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle .operation-item:hover,
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle .operation-item.active {
+  background: var(--r4e-accent-soft);
+  color: var(--r4e-accent);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-block-handle .operation-item svg {
+  width: 16px;
+  height: 16px;
+  color: currentColor;
+  fill: currentColor;
+}
+
+/* Slash 菜单若由块菜单唤起，沿用同一浮层语言。 */
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu {
+  overflow: hidden;
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  color: var(--r4e-text);
+  box-shadow: var(--r4e-shadow-md);
+  -webkit-backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  backdrop-filter: blur(var(--r4e-popover-blur)) saturate(120%);
+  font-family: var(--r4e-ui);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .tab-group {
+  padding: 6px 8px 0;
+  border-bottom-color: var(--r4e-border);
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .tab-group ul {
+  gap: 2px;
+  padding: 4px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .tab-group ul li {
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .menu-groups {
+  padding: 4px 6px 6px;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .menu-groups .menu-group h6 {
+  padding: 9px 8px 5px;
+  color: var(--r4e-text-3);
+  font-family: var(--r4e-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.07em;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .menu-groups .menu-group li {
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .menu-groups .menu-group li > span {
+  font-family: var(--r4e-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-slash-menu .menu-groups .menu-group li svg {
+  width: 18px;
+  height: 18px;
+  color: var(--r4e-text-3);
+  fill: currentColor;
+}
+
+/* ── 11. 轻量状态：前言条、加载与错误 ──────────────────────────────────── */
+html[data-theme][data-theme] .app .rich-editor-shell > .frontmatter-note {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--r4e-border);
+  background: var(--r4e-subtle);
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+  font-size: 11.5px;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .frontmatter-note button {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--r4e-link);
+  font-family: var(--r4e-ui);
+  font-size: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 36%, transparent);
+  text-underline-offset: 3px;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .frontmatter-note button:hover {
+  background: var(--r4e-accent-soft);
+  text-decoration-color: currentColor;
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell > .editor-loading,
+html[data-theme][data-theme] .app .rich-editor-shell > .editor-error {
+  color: var(--r4e-text-2);
+  font-family: var(--r4e-ui);
+}
+
+html[data-theme][data-theme] .app .rich-editor-shell .editor-error-content {
+  border: 1px solid var(--r4e-border);
+  border-radius: 10px;
+  background: var(--r4e-popover);
+  box-shadow: var(--r4e-shadow-md);
+}
+
+/* ── 12. 响应式：窄窗只收外边距，正文仍以用户字号与版心为准 ─────────────── */
+@media (max-width: 1100px) {
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror {
+    max-width: min(var(--reading-measure, 740px), calc(100% - 48px));
+    padding-top: 28px;
+    padding-bottom: 112px;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror {
+    max-width: calc(100% - 36px);
+    padding-top: 24px;
+    padding-bottom: 96px;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h1 {
+    font-size: 1.68em;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror h2 {
+    font-size: 1.34em;
+  }
+}
+
+/* ── 13. 减弱动效与高对比度：保留状态，不保留廉价动画 ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] .rich-editor-shell :is(a, button, .label, .operation-item, .cell-handle, .language-list-item, .table-quickbar-button, .toolbar-item, .milkdown-block-handle) {
+    transition: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  html[data-theme] .rich-editor-shell {
+    --r4e-text-2: var(--text-secondary);
+    --r4e-text-3: var(--text-tertiary);
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror li::marker,
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper {
+    color: var(--r4e-text-2);
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-block > .caption-input {
+    color: var(--r4e-text-2);
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-code-block .cm-activeLine,
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.checked {
+    forced-color-adjust: none;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown :is(.milkdown-toolbar, .milkdown-block-handle, .milkdown-latex-inline-edit, .milkdown-link-preview > .link-preview, .milkdown-link-edit > .link-edit),
+  html[data-theme][data-theme] .app .rich-editor-shell > :is(.table-quickbar, .table-input-hint),
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block :is(.language-picker .list-wrapper, .mermaid-preview),
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-table-block .cell-handle .button-group {
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-color: CanvasText;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block,
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-image-block.selected > .image-wrapper,
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .milkdown-image-inline.selected {
+    border-color: CanvasText;
+    outline-color: Highlight;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror .list-item > .label-wrapper > .label.checked {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block :is(.tools button:hover, .tools button:focus-visible) {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .milkdown-code-block .cm-activeLine {
+    background: transparent;
+  }
+}
+
+@media print {
+  html[data-theme][data-theme] .app .editor-paper .rich-editor-shell .rich-editor-root .milkdown .ProseMirror {
+    max-width: none;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font-size: 11.5pt;
+    line-height: 1.75;
+  }
+}

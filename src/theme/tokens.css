@@ -1,0 +1,913 @@
+/* =============================================================================
+   Inkstone · R4「纸墨骨架 + 现代精密外壳」单一设计令牌源 (tokens.css)
+   -----------------------------------------------------------------------------
+   视觉主张：
+   - 骨架（正文/纸面）：暖白纸、墨色阶、温润宋体排印；代码块是「纸上一块墨」。
+   - 外壳（顶栏/标签/侧栏/大纲/状态栏/菜单/命令中心/设置）：Linear/Things 级克制中性暖灰、
+     1px 细发丝边界、克制青花靛青点缀；不叠卡片、不用廉价大蓝 slab、不用 iOS 荧光绿。
+   - 朱砂 (--seal / --studio-dirty) 仅承担：印章、未保存、冲突/危险语义。
+   - 墨玉夜间 (night)：温润墨黑 R≈G≈B 微暖偏置（B 略低于 R/G 1–3），彻底去除旧绿幕底色。
+   级联与导入约定（供各界面层遵守）：
+   - 本文件是唯一设计令牌源，main.tsx 首层导入；后续界面样式只消费令牌，不再声明第二套主题色。
+   - 主题挂载点：<html data-theme="paper|sepia|night"> 与 .app[data-theme]。所有主题声明统一使用
+     属性选择器 [data-theme="..."]（特异性 0,1,0），让 html 与 .app 得到同一份计算值；绝不在 :root
+     或 :root[data-theme] 上写日间颜色。:root 只承载与主题无关的结构令牌（字体、圆角、时长、模糊、布局）。
+   - 减少透明 DOM 机制：类名 .reduce-transparency 挂在 <div class="app studio-r3 ..."> 上（非 data 属性，
+     见 App.tsx）。自定义属性沿 DOM 向下继承，因此覆盖 .app.reduce-transparency（并在
+     :root:has(.reduce-transparency) 上同步根级环境色变量）即可覆盖全部后代浮层材质。
+   - 注意 CSS 变量在「声明处」求值：凡在降级媒体/类中覆写基础变量（如 --bg-popover）时，
+     必须同步重声明引用它的别名（--glass-popover / --glass-strong / --studio-glass 等）。
+   ============================================================================= */
+
+/* ---------- 1. 主题无关基础令牌：字体 / 圆角 / 动效 / 模糊 / 布局高度 ---------- */
+:root {
+  /* 字体栈：界面无衬线；正文/标题宋体；等宽栈把中文 UI 无衬线放在 monospace 之前防落宋体 */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-serif: "STSong", "华文宋体", "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", "SimSun", "Source Han Serif SC", serif;
+  --font-heading: "STZhongsong", "华文中宋", "STSong", "华文宋体", "Songti SC", "Source Han Serif SC", "Noto Serif SC", "SimSun", serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, "Microsoft YaHei UI", "Microsoft YaHei", monospace;
+  /* 旧排版字体别名（styles.css / daynight.css / studio.css 引用 --font-reading / --font-display） */
+  --font-reading: var(--font-serif);
+  --font-display: var(--font-heading);
+  --font-kai: "STKaiti", "华文楷体", "KaiTi", "楷体", "STSong", serif;
+
+  /* 圆角阶梯 */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+  --radius-control: var(--r-md);
+  --radius-panel: var(--r-lg);
+  --radius-modal: var(--r-xl);
+
+  /* 动效：快速克制、无廉价回弹 */
+  --dur-fast: 110ms;
+  --dur-med: 180ms;
+  --dur-slow: 260ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --spring: var(--ease-spring);
+
+  /* 材质模糊（纸面本身从不用 backdrop-filter） */
+  --blur-popover: 24px;
+  --blur-chrome: 18px;
+  --blur-float: 24px;
+
+  /* 布局高度令牌：与 R4 44px 窗口顶行 + 38px 纸面页眉对齐（替代 ios.css 176px 膨胀值）。
+     --h-chrome 必须保持字面量 px，RichEditor.tsx 用 parseFloat() 读取它定位浮动菜单。 */
+  --h-header: 44px;
+  --h-tabs: 36px;
+  --h-toolbar: 38px;
+  --h-status: 28px;
+  --h-chrome: 82px;
+
+  /* JS 内联样式的安全兜底值（App.tsx 会在 .app 上内联覆写它们） */
+  --editor-font-size: 17px;
+  --reading-measure: 740px;
+  color-scheme: light;
+}
+
+/* ---------- 2. 青花 paper（显式日间：暖白纸 + 墨色阶 + 克制靛青） ---------- */
+[data-theme="paper"] {
+  color-scheme: light;
+
+  /* 背景 */
+  --bg-canvas: #ebe8e1;
+  --bg-shell: #f3f1ec;
+  --bg-paper: #fcfbf7;
+  --bg-surface: #ffffff;
+  --bg-popover: rgba(253, 252, 249, 0.97);
+  --bg-subtle: rgba(31, 30, 27, 0.045);
+  --bg-active: rgba(31, 30, 27, 0.08);
+  --bg-inset: #ebe8e0;
+  --bg-scrim: rgba(28, 26, 23, 0.28);
+
+  /* 文本 */
+  --text-primary: #1f1e1b;
+  --text-secondary: #57544d;
+  --text-tertiary: #625f56;
+  --text-on-accent: #ffffff;
+  --text-on-ink: #f5f1e8;
+  --text-link: #244d70;
+
+  /* 边框 */
+  --border-subtle: #e5e1d7;
+  --border-strong: #cfc9bc;
+  --border-focus: #2c5b84;
+
+  /* 强调与语义 */
+  --accent: #2c5b84;
+  --accent-hover: #21496b;
+  --accent-ink: #244d70;
+  --accent-soft: rgba(44, 91, 132, 0.09);
+  --seal: #a63d28;
+  --seal-wash: rgba(166, 61, 40, 0.09);
+  --seal-soft: var(--seal-wash);
+  --danger: #a63d28;
+  --danger-soft: rgba(166, 61, 40, 0.09);
+  --success: #2f6a4f;
+  --success-soft: rgba(47, 106, 79, 0.1);
+  --warning: #835510;
+  --warning-soft: rgba(131, 85, 16, 0.1);
+
+  /* 深墨代码块（纸上一块墨，--code-bg 与纸面形成材质对比） */
+  --code-bg: #242421;
+  --code-fg: #ece6da;
+  --code-keyword: #e3a18b;
+  --code-string: #a9c7a2;
+  --code-number: #e3c188;
+  --code-comment: #aba59a;
+  --code-link: #9ec1de;
+  --code-muted: #aba59a;
+  --code-fn: #b7d0ea;
+  --code-tag: #e6a890;
+  --code-attr: #d8c08a;
+  --code-wash: rgba(236, 230, 218, 0.07);
+
+  /* 纸面源码模式语法色（直接铺在 --bg-paper 上，全部 ≥4.5:1） */
+  --syntax-keyword: #244d70;
+  --syntax-string: #2d5f47;
+  --syntax-number: #7c5416;
+  --syntax-comment: #625e55;
+  --syntax-link: #1f5a7c;
+  --syntax-heading: #244d70;
+  --syntax-quote: #3f5e52;
+  --syntax-mark: #625e55;
+  /* codeTheme.ts 额外消费的源码令牌（保持同族协调且 ≥4.5:1） */
+  --syntax-fg: var(--text-primary);
+  --syntax-h: var(--syntax-heading);
+  --syntax-code: var(--accent-ink);
+  --syntax-strong: var(--text-primary);
+  --syntax-em: var(--text-primary);
+
+  /* 材质 */
+  --glass-popover: var(--bg-popover);
+  --glass-chrome: rgba(243, 241, 236, 0.88);
+
+  /* 阴影：暖炭灰双层柔光，克制不脏 */
+  --shadow-xs: 0 1px 2px rgba(38, 33, 25, 0.05);
+  --shadow-sm: 0 1px 2px rgba(38, 33, 25, 0.04), 0 3px 10px -2px rgba(38, 33, 25, 0.07);
+  --shadow-md: 0 2px 6px -1px rgba(38, 33, 25, 0.05), 0 14px 34px -10px rgba(38, 33, 25, 0.13), 0 0 0 1px rgba(31, 30, 27, 0.04);
+  --shadow-lg: 0 8px 20px -6px rgba(38, 33, 25, 0.09), 0 30px 68px -16px rgba(38, 33, 25, 0.2), 0 0 0 1px rgba(31, 30, 27, 0.05);
+
+  /* ----- 旧令牌兼容映射（未重写的旧 CSS 自动呈现 R4 配色） ----- */
+  --paper: var(--bg-paper);
+  --paper-back: var(--bg-shell);
+  --paper-raise: var(--bg-surface);
+  --paper-sink: var(--bg-inset);
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-tertiary);
+  --ink-4: var(--text-tertiary);
+  --ink-soft: var(--text-secondary);
+  --ink-muted: var(--text-tertiary);
+  --muted: var(--text-tertiary);
+  --panel: var(--bg-surface);
+  --rule: var(--border-subtle);
+  --rule-2: var(--border-strong);
+  --ring: var(--border-focus);
+  --wash: var(--bg-subtle);
+  --wash-2: var(--bg-active);
+  --select: var(--accent-soft);
+  --selection: var(--select);
+  --tint: var(--accent);
+  --tint-hover: var(--accent-hover);
+  --tint-soft: var(--accent-soft);
+  --quote-ink: #46433c;
+
+  --shadow-1: var(--shadow-sm);
+  --shadow-2: var(--shadow-lg);
+  --glass-strong: var(--bg-popover);
+  --glass-panel: var(--bg-shell);
+  --glass-border: var(--border-subtle);
+  --glass-edge: rgba(255, 255, 255, 0.65);
+  --glass-highlight: rgba(255, 255, 255, 0.45);
+  --glass-shadow: var(--shadow-md);
+  --chrome-bg: var(--bg-shell);
+  --chrome-glass: var(--glass-chrome);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --studio-border-glass: var(--border-subtle);
+  --studio-shadow-pop: var(--shadow-md);
+  --studio-shadow-modal: var(--shadow-lg);
+
+  /* 去除廉价大蓝 slab 与蓝色渐变：按钮为实心靛青，选中树行为浅靛青底+深靛青字 */
+  --studio-primary: var(--accent);
+  --studio-primary-hover: var(--accent-hover);
+  --studio-on-primary: var(--text-on-accent);
+  --studio-dirty: var(--seal);
+  --studio-ok: var(--success);
+  --studio-quote-ink: var(--quote-ink);
+  --studio-paper-glow: none;
+  --studio-seg-track: var(--bg-inset);
+  --studio-seg-thumb: var(--bg-surface);
+  --studio-seg-active: var(--text-primary);
+  --studio-seg-shadow: var(--shadow-xs);
+
+  --dn-primary: var(--accent);
+  --dn-primary-hover: var(--accent-hover);
+  --dn-primary-ink: var(--text-on-accent);
+  --dn-primary-shadow: var(--shadow-xs);
+  --dn-tree-bg: var(--accent-soft);
+  --dn-tree-ink: var(--accent-ink);
+  --dn-tree-icon: var(--accent-ink);
+  --dn-tree-shadow: none;
+  --dn-tab-bg: var(--bg-paper);
+  --dn-tab-ink: var(--text-primary);
+  --dn-tab-shadow: var(--shadow-xs);
+  --dn-mode-thumb: var(--bg-surface);
+  --dn-mode-active: var(--text-primary);
+  --dn-mode-shadow: var(--shadow-xs);
+  --dn-paper-bg: var(--bg-paper);
+  --dn-paper-shadow: var(--shadow-xs);
+  --dn-desk: var(--bg-shell);
+
+  /* 环境底色（中性暖灰，无蓝紫/绿幕色晕） */
+  --ambient-base: #ebe8e1;
+  --ambient-1: rgba(255, 255, 255, 0.6);
+  --ambient-2: rgba(210, 204, 192, 0.3);
+  --ambient-3: rgba(224, 219, 208, 0.35);
+}
+
+/* ---------- 3. 旧纸 sepia（暖米纸兜底 #f5efe2 系） ---------- */
+[data-theme="sepia"] {
+  color-scheme: light;
+
+  --bg-canvas: #e8dec9;
+  --bg-shell: #efe7d6;
+  --bg-paper: #f5efe2;
+  --bg-surface: #fbf7ec;
+  --bg-popover: rgba(251, 247, 236, 0.97);
+  --bg-subtle: rgba(62, 50, 32, 0.05);
+  --bg-active: rgba(62, 50, 32, 0.09);
+  --bg-inset: #e8dfcb;
+  --bg-scrim: rgba(40, 32, 20, 0.3);
+
+  --text-primary: #2a251c;
+  --text-secondary: #57503f;
+  --text-tertiary: #5f5846;
+  --text-on-accent: #ffffff;
+  --text-on-ink: #f6efe0;
+  --text-link: #284e6e;
+
+  --border-subtle: #e1d6be;
+  --border-strong: #c7b999;
+  --border-focus: #2c567a;
+
+  --accent: #2c567a;
+  --accent-hover: #224563;
+  --accent-ink: #254b6b;
+  --accent-soft: rgba(44, 86, 122, 0.1);
+  --seal: #a13f29;
+  --seal-wash: rgba(161, 63, 41, 0.09);
+  --seal-soft: var(--seal-wash);
+  --danger: #a13f29;
+  --danger-soft: rgba(161, 63, 41, 0.09);
+  --success: #2f6448;
+  --success-soft: rgba(47, 100, 72, 0.1);
+  --warning: #7c5010;
+  --warning-soft: rgba(124, 80, 16, 0.1);
+
+  --code-bg: #262117;
+  --code-fg: #f0e8d8;
+  --code-keyword: #e6a48e;
+  --code-string: #b0cca8;
+  --code-number: #e6c58d;
+  --code-comment: #a39d90;
+  --code-link: #a4c5e3;
+  --code-muted: #a39d90;
+  --code-fn: #bbd4ec;
+  --code-tag: #e8ab93;
+  --code-attr: #dcc590;
+  --code-wash: rgba(240, 232, 216, 0.07);
+
+  --syntax-keyword: #254b6b;
+  --syntax-string: #2b5a42;
+  --syntax-number: #734d12;
+  --syntax-comment: #5d5749;
+  --syntax-link: #214f6e;
+  --syntax-heading: #254b6b;
+  --syntax-quote: #3b584c;
+  --syntax-mark: #5d5749;
+  --syntax-fg: var(--text-primary);
+  --syntax-h: var(--syntax-heading);
+  --syntax-code: var(--accent-ink);
+  --syntax-strong: var(--text-primary);
+  --syntax-em: var(--text-primary);
+
+  --glass-popover: var(--bg-popover);
+  --glass-chrome: rgba(239, 231, 214, 0.88);
+
+  --shadow-xs: 0 1px 2px rgba(64, 48, 26, 0.06);
+  --shadow-sm: 0 1px 2px rgba(64, 48, 26, 0.05), 0 3px 10px -2px rgba(64, 48, 26, 0.08);
+  --shadow-md: 0 2px 6px -1px rgba(64, 48, 26, 0.06), 0 14px 34px -10px rgba(64, 48, 26, 0.15), 0 0 0 1px rgba(62, 48, 28, 0.05);
+  --shadow-lg: 0 8px 20px -6px rgba(64, 48, 26, 0.1), 0 30px 68px -16px rgba(64, 48, 26, 0.22), 0 0 0 1px rgba(62, 48, 28, 0.06);
+
+  --paper: var(--bg-paper);
+  --paper-back: var(--bg-shell);
+  --paper-raise: var(--bg-surface);
+  --paper-sink: var(--bg-inset);
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-tertiary);
+  --ink-4: var(--text-tertiary);
+  --ink-soft: var(--text-secondary);
+  --ink-muted: var(--text-tertiary);
+  --muted: var(--text-tertiary);
+  --panel: var(--bg-surface);
+  --rule: var(--border-subtle);
+  --rule-2: var(--border-strong);
+  --ring: var(--border-focus);
+  --wash: var(--bg-subtle);
+  --wash-2: var(--bg-active);
+  --select: var(--accent-soft);
+  --selection: var(--select);
+  --tint: var(--accent);
+  --tint-hover: var(--accent-hover);
+  --tint-soft: var(--accent-soft);
+  --quote-ink: #4e4636;
+
+  --shadow-1: var(--shadow-sm);
+  --shadow-2: var(--shadow-lg);
+  --glass-strong: var(--bg-popover);
+  --glass-panel: var(--bg-shell);
+  --glass-border: var(--border-subtle);
+  --glass-edge: rgba(255, 250, 238, 0.62);
+  --glass-highlight: rgba(255, 252, 244, 0.42);
+  --glass-shadow: var(--shadow-md);
+  --chrome-bg: var(--bg-shell);
+  --chrome-glass: var(--glass-chrome);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --studio-border-glass: var(--border-subtle);
+  --studio-shadow-pop: var(--shadow-md);
+  --studio-shadow-modal: var(--shadow-lg);
+
+  --studio-primary: var(--accent);
+  --studio-primary-hover: var(--accent-hover);
+  --studio-on-primary: var(--text-on-accent);
+  --studio-dirty: var(--seal);
+  --studio-ok: var(--success);
+  --studio-quote-ink: var(--quote-ink);
+  --studio-paper-glow: none;
+  --studio-seg-track: var(--bg-inset);
+  --studio-seg-thumb: var(--bg-surface);
+  --studio-seg-active: var(--text-primary);
+  --studio-seg-shadow: var(--shadow-xs);
+
+  --dn-primary: var(--accent);
+  --dn-primary-hover: var(--accent-hover);
+  --dn-primary-ink: var(--text-on-accent);
+  --dn-primary-shadow: var(--shadow-xs);
+  --dn-tree-bg: var(--accent-soft);
+  --dn-tree-ink: var(--accent-ink);
+  --dn-tree-icon: var(--accent-ink);
+  --dn-tree-shadow: none;
+  --dn-tab-bg: var(--bg-paper);
+  --dn-tab-ink: var(--text-primary);
+  --dn-tab-shadow: var(--shadow-xs);
+  --dn-mode-thumb: var(--bg-surface);
+  --dn-mode-active: var(--text-primary);
+  --dn-mode-shadow: var(--shadow-xs);
+  --dn-paper-bg: var(--bg-paper);
+  --dn-paper-shadow: var(--shadow-xs);
+  --dn-desk: var(--bg-shell);
+
+  --ambient-base: #e8dec9;
+  --ambient-1: rgba(255, 248, 232, 0.5);
+  --ambient-2: rgba(210, 194, 162, 0.3);
+  --ambient-3: rgba(230, 216, 190, 0.3);
+}
+
+/* ---------- 4. 墨玉 night（温润墨黑，去绿幕：R≈G≈B 微暖偏置） ---------- */
+[data-theme="night"] {
+  color-scheme: dark;
+
+  --bg-canvas: #121210;
+  --bg-shell: #171715;
+  --bg-paper: #1e1e1b;
+  --bg-surface: #262623;
+  --bg-popover: rgba(40, 40, 37, 0.97);
+  --bg-subtle: rgba(236, 232, 223, 0.055);
+  --bg-active: rgba(236, 232, 223, 0.095);
+  --bg-inset: #141413;
+  --bg-scrim: rgba(8, 8, 7, 0.58);
+
+  --text-primary: #ece8df;
+  --text-secondary: #b7b2a7;
+  --text-tertiary: #a6a195;
+  --text-on-accent: #141a20;
+  --text-on-ink: #ece6da;
+  --text-link: #b4cde8;
+
+  --border-subtle: #2e2d29;
+  --border-strong: #45433d;
+  --border-focus: #9db9d5;
+
+  --accent: #9db9d5;
+  --accent-hover: #b4cde8;
+  --accent-ink: #b4cde8;
+  --accent-soft: rgba(157, 185, 213, 0.14);
+  --seal: #e58b71;
+  --seal-wash: rgba(229, 139, 113, 0.11);
+  --seal-soft: var(--seal-wash);
+  --danger: #e58b71;
+  --danger-soft: rgba(229, 139, 113, 0.11);
+  --success: #8ab8a0;
+  --success-soft: rgba(138, 184, 160, 0.12);
+  --warning: #d4aa6a;
+  --warning-soft: rgba(212, 170, 106, 0.12);
+
+  --code-bg: #161614;
+  --code-fg: #ece6da;
+  --code-keyword: #e3a18b;
+  --code-string: #a9c7a2;
+  --code-number: #e3c188;
+  --code-comment: #9d988d;
+  --code-link: #9ec1de;
+  --code-muted: #9d988d;
+  --code-fn: #b7d0ea;
+  --code-tag: #e6a890;
+  --code-attr: #d8c08a;
+  --code-wash: rgba(236, 230, 218, 0.08);
+
+  --syntax-keyword: #a6c2df;
+  --syntax-string: #a3c8a8;
+  --syntax-number: #d8b479;
+  --syntax-comment: #9c978c;
+  --syntax-link: #a8c9e8;
+  --syntax-heading: #b4cde8;
+  --syntax-quote: #a9c0b2;
+  --syntax-mark: #a29d92;
+  --syntax-fg: var(--text-primary);
+  --syntax-h: var(--syntax-heading);
+  --syntax-code: var(--accent-ink);
+  --syntax-strong: var(--text-primary);
+  --syntax-em: var(--text-primary);
+
+  --glass-popover: var(--bg-popover);
+  --glass-chrome: rgba(23, 23, 21, 0.88);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px -2px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.36), 0 16px 40px -10px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(236, 232, 223, 0.05);
+  --shadow-lg: 0 10px 24px -6px rgba(0, 0, 0, 0.45), 0 32px 72px -14px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(236, 232, 223, 0.06);
+
+  --paper: var(--bg-paper);
+  --paper-back: var(--bg-shell);
+  --paper-raise: var(--bg-surface);
+  --paper-sink: var(--bg-inset);
+  --ink: var(--text-primary);
+  --ink-2: var(--text-secondary);
+  --ink-3: var(--text-tertiary);
+  --ink-4: var(--text-tertiary);
+  --ink-soft: var(--text-secondary);
+  --ink-muted: var(--text-tertiary);
+  --muted: var(--text-tertiary);
+  --panel: var(--bg-surface);
+  --rule: var(--border-subtle);
+  --rule-2: var(--border-strong);
+  --ring: var(--border-focus);
+  --wash: var(--bg-subtle);
+  --wash-2: var(--bg-active);
+  --select: var(--accent-soft);
+  --selection: var(--select);
+  --tint: var(--accent);
+  --tint-hover: var(--accent-hover);
+  --tint-soft: var(--accent-soft);
+  --quote-ink: #cfc9bd;
+
+  --shadow-1: var(--shadow-sm);
+  --shadow-2: var(--shadow-lg);
+  --glass-strong: var(--bg-popover);
+  --glass-panel: var(--bg-shell);
+  --glass-border: var(--border-subtle);
+  --glass-edge: rgba(236, 232, 223, 0.06);
+  --glass-highlight: rgba(236, 232, 223, 0.035);
+  --glass-shadow: var(--shadow-md);
+  --chrome-bg: var(--bg-shell);
+  --chrome-glass: var(--glass-chrome);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --studio-border-glass: var(--border-subtle);
+  --studio-shadow-pop: var(--shadow-md);
+  --studio-shadow-modal: var(--shadow-lg);
+
+  --studio-primary: var(--accent);
+  --studio-primary-hover: var(--accent-hover);
+  --studio-on-primary: var(--text-on-accent);
+  --studio-dirty: var(--seal);
+  --studio-ok: var(--success);
+  --studio-quote-ink: var(--quote-ink);
+  --studio-paper-glow: none;
+  --studio-seg-track: var(--bg-inset);
+  --studio-seg-thumb: var(--bg-surface);
+  --studio-seg-active: var(--text-primary);
+  --studio-seg-shadow: var(--shadow-xs);
+
+  --dn-primary: var(--accent);
+  --dn-primary-hover: var(--accent-hover);
+  --dn-primary-ink: var(--text-on-accent);
+  --dn-primary-shadow: var(--shadow-xs);
+  --dn-tree-bg: var(--accent-soft);
+  --dn-tree-ink: var(--accent-ink);
+  --dn-tree-icon: var(--accent-ink);
+  --dn-tree-shadow: none;
+  --dn-tab-bg: var(--bg-paper);
+  --dn-tab-ink: var(--text-primary);
+  --dn-tab-shadow: var(--shadow-xs);
+  --dn-mode-thumb: var(--bg-surface);
+  --dn-mode-active: var(--text-primary);
+  --dn-mode-shadow: var(--shadow-xs);
+  --dn-paper-bg: var(--bg-paper);
+  --dn-paper-shadow: var(--shadow-xs);
+  --dn-desk: var(--bg-shell);
+
+  --ambient-base: #121210;
+  --ambient-1: rgba(236, 228, 214, 0.03);
+  --ambient-2: rgba(52, 48, 42, 0.22);
+  --ambient-3: rgba(32, 30, 27, 0.2);
+}
+
+/* ---------- 5. 降级与无障碍令牌覆盖 ---------- */
+
+/* 5a. 用户开启「减少透明效果」：DOM 机制为 .app 上的 .reduce-transparency class（见 App.tsx）。
+       所有浮层/毛玻璃材质回到 100% 不透明实色，模糊半径归零。 */
+:root.reduce-transparency,
+:root:has(.reduce-transparency) {
+  /* Mirror every material token below on the root: portals mounted on <body> must
+     become opaque together with the .app subtree when reduced transparency is on. */
+  --bg-popover: var(--bg-surface);
+  --glass-popover: var(--bg-popover);
+  --glass-strong: var(--bg-popover);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --glass-chrome: var(--bg-shell);
+  --chrome-glass: var(--bg-shell);
+  --chrome-bg: var(--bg-shell);
+  --glass-panel: var(--bg-shell);
+  --blur-popover: 0px;
+  --blur-chrome: 0px;
+  --blur-float: 0px;
+  --shadow-md: var(--shadow-sm);
+  --glass-shadow: var(--shadow-sm);
+  --studio-shadow-pop: var(--shadow-sm);
+  --ambient-1: transparent;
+  --ambient-2: transparent;
+  --ambient-3: transparent;
+}
+
+.reduce-transparency,
+.app.reduce-transparency {
+  --bg-popover: var(--bg-surface);
+  --glass-popover: var(--bg-popover);
+  --glass-strong: var(--bg-popover);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --glass-chrome: var(--bg-shell);
+  --chrome-glass: var(--bg-shell);
+  --chrome-bg: var(--bg-shell);
+  --glass-panel: var(--bg-shell);
+  --blur-popover: 0px;
+  --blur-chrome: 0px;
+  --blur-float: 0px;
+  --shadow-md: var(--shadow-sm);
+  --glass-shadow: var(--shadow-sm);
+  --studio-shadow-pop: var(--shadow-sm);
+}
+
+/* 5b. 系统减少透明：与 .reduce-transparency 等效 */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-chrome: var(--bg-shell);
+    --chrome-glass: var(--bg-shell);
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+    --ambient-1: transparent;
+    --ambient-2: transparent;
+    --ambient-3: transparent;
+  }
+  :root,
+  [data-theme] {
+    --bg-popover: var(--bg-surface);
+    --glass-popover: var(--bg-popover);
+    --glass-strong: var(--bg-popover);
+    --studio-glass: var(--bg-popover);
+    --studio-glass-solid: var(--bg-surface);
+    --glass-chrome: var(--bg-shell);
+    --chrome-glass: var(--bg-shell);
+    --chrome-bg: var(--bg-shell);
+    --glass-panel: var(--bg-shell);
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+  }
+}
+
+/* 5c. 系统增强对比度：正文/次要/三级文字对比度拉满，边界加深/提亮，浮层实心去阴影 */
+@media (prefers-contrast: more) {
+  [data-theme="paper"],
+  [data-theme="sepia"] {
+    --text-secondary: #2d2b26;
+    --text-tertiary: #3c3a34;
+    --border-subtle: #9d9688;
+    --border-strong: #6e6759;
+    --bg-popover: var(--bg-surface);
+    --glass-popover: var(--bg-popover);
+    --glass-strong: var(--bg-popover);
+    --studio-glass: var(--bg-popover);
+    --glass-chrome: var(--bg-shell);
+    --chrome-glass: var(--bg-shell);
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-md: none;
+    --shadow-lg: none;
+    --shadow-1: none;
+    --shadow-2: none;
+    --glass-shadow: none;
+    --studio-shadow-pop: none;
+    --studio-shadow-modal: none;
+  }
+  [data-theme="night"] {
+    --text-secondary: #ece8df;
+    --text-tertiary: #d6d1c5;
+    --border-subtle: #777267;
+    --border-strong: #9e988b;
+    --bg-popover: var(--bg-surface);
+    --glass-popover: var(--bg-popover);
+    --glass-strong: var(--bg-popover);
+    --studio-glass: var(--bg-popover);
+    --glass-chrome: var(--bg-shell);
+    --chrome-glass: var(--bg-shell);
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-md: none;
+    --shadow-lg: none;
+    --shadow-1: none;
+    --shadow-2: none;
+    --glass-shadow: none;
+    --studio-shadow-pop: none;
+    --studio-shadow-modal: none;
+  }
+}
+
+/* 5d. Windows 高对比度（forced-colors）：全部走系统色关键字，阴影/模糊清零 */
+@media (forced-colors: active) {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+    --bg-canvas: Canvas;
+    --bg-shell: Canvas;
+    --bg-paper: Canvas;
+    --bg-surface: Canvas;
+    --bg-popover: Canvas;
+    --bg-subtle: Canvas;
+    --bg-active: Canvas;
+    --bg-inset: Canvas;
+    --bg-scrim: Canvas;
+    --ambient-base: Canvas;
+    --ambient-1: transparent;
+    --ambient-2: transparent;
+    --ambient-3: transparent;
+    --text-primary: CanvasText;
+    --text-secondary: CanvasText;
+    --text-tertiary: CanvasText;
+    --text-on-accent: HighlightText;
+    --text-on-ink: CanvasText;
+    --text-link: LinkText;
+    --border-subtle: CanvasText;
+    --border-strong: CanvasText;
+    --border-focus: Highlight;
+    --accent: LinkText;
+    --accent-hover: LinkText;
+    --accent-ink: LinkText;
+    --accent-soft: Canvas;
+    --seal: CanvasText;
+    --seal-wash: Canvas;
+    --seal-soft: Canvas;
+    --danger: CanvasText;
+    --danger-soft: Canvas;
+    --success: CanvasText;
+    --success-soft: Canvas;
+    --warning: CanvasText;
+    --warning-soft: Canvas;
+    --code-bg: Canvas;
+    --code-fg: CanvasText;
+    --code-keyword: CanvasText;
+    --code-string: CanvasText;
+    --code-number: CanvasText;
+    --code-comment: CanvasText;
+    --code-link: LinkText;
+    --code-muted: CanvasText;
+    --code-fn: CanvasText;
+    --code-tag: CanvasText;
+    --code-attr: CanvasText;
+    --code-wash: Canvas;
+    --syntax-keyword: LinkText;
+    --syntax-string: CanvasText;
+    --syntax-number: CanvasText;
+    --syntax-comment: CanvasText;
+    --syntax-link: LinkText;
+    --syntax-heading: CanvasText;
+    --syntax-quote: CanvasText;
+    --syntax-mark: CanvasText;
+    --syntax-fg: CanvasText;
+    --syntax-h: CanvasText;
+    --syntax-code: LinkText;
+    --syntax-strong: CanvasText;
+    --syntax-em: CanvasText;
+    --glass-popover: Canvas;
+    --glass-chrome: Canvas;
+    --glass-strong: Canvas;
+    --glass-panel: Canvas;
+    --glass-border: CanvasText;
+    --glass-edge: CanvasText;
+    --glass-highlight: Canvas;
+    --chrome-bg: Canvas;
+    --chrome-glass: Canvas;
+    --studio-glass: Canvas;
+    --studio-glass-solid: Canvas;
+    --studio-border-glass: CanvasText;
+    --studio-primary: Highlight;
+    --studio-primary-hover: Highlight;
+    --studio-on-primary: HighlightText;
+    --studio-dirty: CanvasText;
+    --studio-ok: CanvasText;
+    --studio-seg-track: Canvas;
+    --studio-seg-thumb: Highlight;
+    --studio-seg-active: HighlightText;
+    --dn-primary: Highlight;
+    --dn-primary-hover: Highlight;
+    --dn-primary-ink: HighlightText;
+    --dn-tree-bg: Highlight;
+    --dn-tree-ink: HighlightText;
+    --dn-tree-icon: HighlightText;
+    --dn-tab-bg: Canvas;
+    --dn-tab-ink: CanvasText;
+    --dn-mode-thumb: Highlight;
+    --dn-mode-active: HighlightText;
+    --paper: Canvas;
+    --paper-back: Canvas;
+    --paper-raise: Canvas;
+    --paper-sink: Canvas;
+    --ink: CanvasText;
+    --ink-2: CanvasText;
+    --ink-3: CanvasText;
+    --ink-4: CanvasText;
+    --muted: CanvasText;
+    --rule: CanvasText;
+    --rule-2: CanvasText;
+    --ring: Highlight;
+    --tint: LinkText;
+    --tint-hover: LinkText;
+    --tint-soft: Canvas;
+    --wash: Canvas;
+    --wash-2: Canvas;
+    --select: Highlight;
+    --selection: Highlight;
+    --quote-ink: CanvasText;
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-md: none;
+    --shadow-lg: none;
+    --shadow-1: none;
+    --shadow-2: none;
+    --glass-shadow: none;
+    --studio-shadow-pop: none;
+    --studio-shadow-modal: none;
+    --dn-primary-shadow: none;
+    --dn-tab-shadow: none;
+    --dn-mode-shadow: none;
+    --dn-paper-shadow: none;
+    --studio-seg-shadow: none;
+  }
+}
+
+/* 5e. 减少动态效果：令牌层同步零时长 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01ms;
+    --dur-med: 0.01ms;
+    --dur-slow: 0.01ms;
+    --ease-spring: var(--ease-out);
+    --spring: var(--ease-out);
+  }
+}
+
+/* ---------- 6. 打印保护：纸白墨黑，代码块转浅底深字避免大面积耗墨 ---------- */
+@media print {
+  :root,
+  [data-theme] {
+    color-scheme: light;
+    --bg-paper: #ffffff;
+    --bg-shell: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-popover: #ffffff;
+    --bg-inset: #f5f5f5;
+    --paper: #ffffff;
+    --paper-back: #ffffff;
+    --paper-raise: #ffffff;
+    --paper-sink: #f5f5f5;
+    --text-primary: #000000;
+    --text-secondary: #222222;
+    --text-tertiary: #444444;
+    --ink: #000000;
+    --ink-2: #222222;
+    --ink-3: #444444;
+    --rule: #dddddd;
+    --rule-2: #cccccc;
+    --code-bg: #f5f5f5;
+    --code-fg: #1a1a1a;
+    --code-keyword: #7a2c8a;
+    --code-string: #1d6b3c;
+    --code-number: #7a4a12;
+    --code-comment: #4d4d4d;
+    --code-link: #1d4f91;
+    --code-muted: #4d4d4d;
+    --code-fn: #1d4f91;
+    --code-tag: #7a2c8a;
+    --code-attr: #7a4a12;
+    --code-wash: rgba(0, 0, 0, 0.04);
+    --glass-chrome: #ffffff;
+    --studio-glass: #ffffff;
+    --dn-paper-bg: #ffffff;
+    --dn-desk: #ffffff;
+    --blur-popover: 0px;
+    --blur-chrome: 0px;
+    --blur-float: 0px;
+    --shadow-xs: none;
+    --shadow-sm: none;
+    --shadow-md: none;
+    --shadow-lg: none;
+  }
+}
+
+/* ---------- 7. Crepe 编辑器颜色令牌纠偏 ----------
+   styles.css:1141 与 daynight.css:236 在 .milkdown 上以 (0,3,0) 优先级将 --crepe-color-inline-code
+   设为朱砂 var(--seal)，违反 R4「朱砂仅印章/未保存/冲突」纪律；此处统一映射回墨色（行内代码用墨字+底纹）。
+   以下均为自定义属性令牌声明，不含组件布局规则。 */
+.editor-paper .rich-editor-root .milkdown {
+  --crepe-color-inline-code: var(--text-primary);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-error: var(--danger);
+}
+
+/* ---------- 8. R4.1 finishing semantics: tactile CTAs and AA-safe quiet ink ----------
+   Added by w5-polish. Components never hard-code these hues; night CTA is deliberately
+   a low-luminance blue-grey plateau (not a white slab) and switches use a high-contrast
+   theme-aware thumb. Paper tertiary ink stays >=4.5:1 on every surface. */
+[data-theme="paper"],
+[data-theme="sepia"] {
+  --cta-bg: #25241f;
+  --cta-bg-hover: #36332b;
+  --cta-fg: #fbf9f2;
+  --cta-border: #25241f;
+  --cta-shadow: 0 1px 2px rgba(31, 28, 22, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --switch-knob-on: #ffffff;
+  --switch-knob-off: #ffffff;
+  --paper-ink-wash: rgba(37, 36, 31, 0.035);
+  --paper-edge: #eeeae1;
+  /* W5 finish: warm ivory, not bleached white; still >14:1 ink contrast. */
+  --bg-paper: #fbf8f1;
+  --bg-shell: #f1eee8;
+  --bg-surface: #fefcf7;
+  --bg-popover: rgba(253, 251, 246, 0.975);
+  --bg-inset: #ebe7dd;
+  --border-subtle: #e6e0d5;
+  --border-strong: #d0c9bb;
+  --paper: var(--bg-paper);
+  --paper-raise: var(--bg-surface);
+  --panel: var(--bg-surface);
+  --rule: var(--border-subtle);
+  --rule-2: var(--border-strong);
+  --glass-popover: var(--bg-popover);
+  --studio-glass: var(--bg-popover);
+  --studio-glass-solid: var(--bg-surface);
+  --chrome-bg: var(--bg-shell);
+}
+[data-theme="night"] {
+  /* Lift quiet ink 2 steps: the previous #a6a195 dipped under AA on raised rows. */
+  --text-secondary: #c4beb2;
+  --text-tertiary: #b5afa3;
+  --cta-bg: #2c4458;
+  --cta-bg-hover: #36536a;
+  --cta-fg: #f3efe5;
+  --cta-border: #415e76;
+  --cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --switch-knob-on: #192731;
+  --switch-knob-off: #ece7dc;
+  --paper-ink-wash: rgba(245, 239, 224, 0.033);
+  --paper-edge: #2b2a26;
+}

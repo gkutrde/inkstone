@@ -1,52 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Inkstone">
+  <title>Inkstone</title>
   <defs>
-    <radialGradient id="porcelain" cx="0.34" cy="0.25" r="0.88">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="0.46" stop-color="#F8FBFF"/>
-      <stop offset="0.81" stop-color="#E3EEF8"/>
-      <stop offset="1" stop-color="#C9DAED"/>
-    </radialGradient>
-    <linearGradient id="cobaltRim" x1="188" y1="130" x2="842" y2="900" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4D83CD"/>
-      <stop offset="0.42" stop-color="#2A5CA8"/>
-      <stop offset="1" stop-color="#153B7B"/>
-    </linearGradient>
-    <linearGradient id="brush" x1="712" y1="272" x2="318" y2="792" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4079C9"/>
-      <stop offset="0.4" stop-color="#2C63B2"/>
-      <stop offset="0.76" stop-color="#1D4B95"/>
-      <stop offset="1" stop-color="#143770"/>
-    </linearGradient>
-    <radialGradient id="glaze" cx="0.3" cy="0.21" r="0.67">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.94"/>
-      <stop offset="0.52" stop-color="#FFFFFF" stop-opacity="0.24"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0.74" stop-color="#143E7C" stop-opacity="0.04"/>
-      <stop offset="0.9" stop-color="#143E7C" stop-opacity="0.15"/>
-      <stop offset="1" stop-color="#0D2E65" stop-opacity="0.32"/>
-    </radialGradient>
-    <clipPath id="dish"><circle cx="512" cy="512" r="451"/></clipPath>
+    <linearGradient id="indigoGlaze" x1="80" y1="60" x2="940" y2="960" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#356b97"/><stop offset="0.5" stop-color="#2c5b84"/><stop offset="1" stop-color="#224c72"/></linearGradient>
+    <linearGradient id="inkStone" x1="100" y1="80" x2="920" y2="960" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2f343a"/><stop offset="1" stop-color="#1f1e1b"/></linearGradient>
+    <linearGradient id="porcelainPool" x1="512" y1="208" x2="512" y2="816" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e3d9c4"/><stop offset="0.11" stop-color="#f5f0e6"/><stop offset="0.5" stop-color="#f7f3ea"/><stop offset="1" stop-color="#f2ece0"/></linearGradient>
+    <linearGradient id="inkDrop" x1="430" y1="290" x2="610" y2="680" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2f343a"/><stop offset="1" stop-color="#1f1e1b"/></linearGradient>
+    <linearGradient id="cinnabarSeal" x1="668" y1="668" x2="768" y2="768" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b0442f"/><stop offset="1" stop-color="#a63d28"/></linearGradient>
   </defs>
-  <circle cx="512" cy="512" r="459" fill="#153B7B" opacity="0.13"/>
-  <circle cx="512" cy="512" r="452" fill="url(#porcelain)"/>
-  <g clip-path="url(#dish)">
-    <circle cx="512" cy="512" r="450" fill="url(#glaze)"/>
-    <circle cx="512" cy="512" r="448" fill="url(#shade)"/>
-    <circle cx="512" cy="512" r="422" fill="none" stroke="url(#cobaltRim)" stroke-width="56"/>
-    <circle cx="512" cy="512" r="384" fill="none" stroke="#3B6DB5" stroke-opacity="0.33" stroke-width="8"/>
-    <g transform="rotate(0 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(45 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(90 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(135 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(180 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(225 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(270 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <g transform="rotate(315 512 512)"><path d="M512 514C484 468 451 416 449 365C446 317 474 277 512 241C550 277 578 317 575 365C573 416 540 468 512 514Z" fill="url(#brush)"/><path d="M512 486C489 442 471 396 472 351C474 311 490 281 512 252C494 301 494 374 512 486Z" fill="#C6DFFF" fill-opacity="0.22"/></g>
-    <circle cx="512" cy="512" r="24" fill="#F9FCFF" fill-opacity="0.94"/>
-    <path d="M140 363C171 235 270 155 381 127" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="20" stroke-linecap="round"/>
-    <path d="M804 226C852 288 889 365 899 446" fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="7" stroke-linecap="round"/>
-  </g>
-  <circle cx="512" cy="512" r="450" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="7"/>
+  <!-- Indigo glaze rim: 960x960, margin 32, radius 212 (22.08%) -->
+  <rect x="32" y="32" width="960" height="960" rx="212" fill="url(#indigoGlaze)"/>
+  <!-- Inkstone body: concentric radius 180, warm ink #2f343a to #1f1e1b -->
+  <rect x="64" y="64" width="896" height="896" rx="180" fill="url(#inkStone)"/>
+  <!-- Warm porcelain square pool: 608x608, radius 132 -->
+  <rect x="208" y="208" width="608" height="608" rx="132" fill="url(#porcelainPool)"/>
+  <!-- Thick ink drop: exact common tangents + 10px apex fillet -->
+  <path d="M520.97 310.16 L616.01 502.64 A116.00 116.00 0 1 1 407.99 502.64 L503.03 310.16 A10.00 10.00 0 0 1 520.97 310.16 Z" fill="url(#inkDrop)"/>
+  <!-- Cinnabar corner seal: 100x100 (0.95% area, under 8%), R4 seal token #a63d28 -->
+  <rect x="668" y="668" width="100" height="100" rx="22" fill="url(#cinnabarSeal)"/>
 </svg>
