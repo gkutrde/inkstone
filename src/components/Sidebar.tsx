@@ -45,6 +45,7 @@ interface SidebarProps {
   onOpenRecent?: (path: string) => void;
   recoveryCount?: number | null;
   onOpenRecovery?: () => void;
+  fileBackups?: boolean;
 }
 
 interface MenuState {
@@ -182,7 +183,8 @@ function Sidebar({
   recent,
   onOpenRecent,
   recoveryCount,
-  onOpenRecovery
+  onOpenRecovery,
+  fileBackups = true
 }: SidebarProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
@@ -379,12 +381,12 @@ function Sidebar({
     if (!workspace) return "";
     if (!activePath) return workspace;
     const normalized = normalizeSlashes(activePath);
-    const lower = normalized.toLowerCase();
-    const isMarkdown = ["md", "markdown", "mdown", "mkd", "txt"]
-      .some((extension) => lower.endsWith("." + extension));
-    if (!isMarkdown) return activePath;
+    const root = normalizeSlashes(workspace).replace(/\/+$/, "");
+    // A single-file tab may live outside the open workspace. New items still
+    // belong to the workspace root instead of an unauthorized external folder.
+    if (!normalized.toLowerCase().startsWith(root.toLowerCase() + "/")) return workspace;
     const index = normalized.lastIndexOf("/");
-    return index > 0 ? normalized.slice(0, index) : workspace;
+    return index >= root.length ? normalized.slice(0, index) : workspace;
   }, [workspace, activePath]);
 
   return (
@@ -572,7 +574,7 @@ function Sidebar({
 
       <div className="sidebar-storage">
         <HardDrive size={13} aria-hidden="true" />
-        <div><strong>本地存储 · 备份已开启</strong><small>文稿与设置仅保存在本机</small></div>
+        <div><strong>本地存储 · {fileBackups ? "备份已开启" : "备份已关闭"}</strong><small>文稿与设置仅保存在本机</small></div>
       </div>
 
       <div className="sidebar-footer">

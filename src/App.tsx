@@ -84,6 +84,7 @@ import {
   storageInfo
 } from "./lib/api";
 import { extractOutline, countText } from "./lib/metrics";
+import { caseInsensitiveLiteralRegExp, countCaseInsensitiveMatches } from "./lib/textSearch";
 import { baseName, normalizeSlashes, withMarkdownExtension } from "./lib/path";
 import {
   isPathAffected,
@@ -243,25 +244,6 @@ function isDirty(tab: Tab): boolean {
   return tab.content !== tab.savedContent;
 }
 
-function countMatches(text: string, query: string): number {
-  if (!query) return 0;
-  const needle = query.toLocaleLowerCase();
-  const haystack = text.toLocaleLowerCase();
-  let count = 0;
-  let index = 0;
-  while (index >= 0 && index < haystack.length) {
-    const found = haystack.indexOf(needle, index);
-    if (found < 0) break;
-    count += 1;
-    index = found + Math.max(1, needle.length);
-  }
-  return count;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function themeName(theme: ThemeName): string {
   if (theme === "night") return "墨玉";
   return "青花";
@@ -394,7 +376,7 @@ export default function App() {
       if (activeTab.mode === "rich" && richReadyRef.current) {
         return richRef.current?.countMatches(findQuery) ?? 0;
       }
-      return timeSync("match_count", () => countMatches(deferredContent, findQuery));
+      return timeSync("match_count", () => countCaseInsensitiveMatches(deferredContent, findQuery));
     },
     [deferredContent, findQuery, findOpen, activeTab?.mode, activeId, editorReadyRevision]
   );
@@ -634,7 +616,8 @@ export default function App() {
         savedContent: document.content,
         mode: "rich",
         modifiedMs: document.modifiedMs,
-        size: document.size
+        size: document.size,
+        contentHash: document.contentHash
       };
       focusOnReadyRef.current = true;
       setTabs((current) => [...current, tab]);
@@ -754,8 +737,8 @@ export default function App() {
     else setBusy(true);
     try {
       const sameCurrentPath = tab.path !== null && samePath(tab.path, target);
-      const expected = (!saveAs || sameCurrentPath) && tab.modifiedMs !== undefined && tab.size !== undefined
-        ? { modifiedMs: tab.modifiedMs, size: tab.size }
+      const expected = (!saveAs || sameCurrentPath) && tab.modifiedMs !== undefined && tab.size !== undefined && tab.contentHash !== undefined
+        ? { modifiedMs: tab.modifiedMs, size: tab.size, contentHash: tab.contentHash }
         : undefined;
       const result = await writeTextFile(target, content, expected, {
         enabled: settingsRef.current.fileBackups,
@@ -772,7 +755,8 @@ export default function App() {
                 name,
                 savedContent: content,
                 modifiedMs: result.modifiedMs,
-                size: result.size
+                size: result.size,
+                contentHash: result.contentHash
               }
             : item
         )
@@ -855,7 +839,8 @@ export default function App() {
         content: document.content,
         savedContent: document.content,
         modifiedMs: document.modifiedMs,
-        size: document.size
+        size: document.size,
+        contentHash: document.contentHash
       } : item));
       savedRevisionsRef.current.set(tab.id, revisionsRef.current.get(tab.id) ?? 0);
       setSaveConflictIds((current) => {
@@ -1377,7 +1362,7 @@ export default function App() {
       showToast("已替换 " + count + " 处", "success");
       return;
     }
-    const regex = new RegExp(escapeRegExp(findQuery), "gi");
+    const regex = caseInsensitiveLiteralRegExp(findQuery);
     const source = freshContentForTab(activeTab);
     const count = (source.match(regex) ?? []).length;
     if (count === 0) {
@@ -2442,6 +2427,7 @@ export default function App() {
             onOpenRecent={onSidebarOpenRecent}
             recoveryCount={storage?.recovery.count ?? null}
             onOpenRecovery={onSidebarOpenRecovery}
+            fileBackups={settings.fileBackups}
           />
         )}
 

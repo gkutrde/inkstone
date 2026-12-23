@@ -20,7 +20,7 @@ export async function readTextFile(path: string): Promise<TextDocument> {
 export async function writeTextFile(
   path: string,
   content: string,
-  expected?: { modifiedMs: number; size: number },
+  expected?: { modifiedMs: number; size: number; contentHash: string },
   backupPolicy?: BackupPolicy
 ): Promise<SaveResult> {
   return invoke("write_text_file", {
@@ -28,6 +28,7 @@ export async function writeTextFile(
     content,
     expectedModifiedMs: expected?.modifiedMs,
     expectedSize: expected?.size,
+    expectedContentHash: expected?.contentHash,
     backupPolicy
   });
 }

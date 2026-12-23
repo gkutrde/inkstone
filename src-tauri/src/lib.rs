@@ -7,7 +7,7 @@ mod recovery;
 
 use backups::{backup_before_overwrite, BackupInfo, BackupPolicy};
 use diagnostics::DiagnosticsInfo;
-use file_io::{atomic_write, atomic_write_versioned, write_new_file, ExpectedFile};
+use file_io::{atomic_write, atomic_write_versioned, content_digest, write_new_file, ExpectedFile};
 use grants::GrantStore;
 use path_utils::validated_child_path;
 use recovery::RecoveryInfo;
@@ -165,6 +165,7 @@ struct TextDocument {
     content: String,
     modified_ms: u64,
     size: u64,
+    content_hash: String,
 }
 
 #[derive(Serialize)]
@@ -172,6 +173,7 @@ struct TextDocument {
 struct SaveResult {
     modified_ms: u64,
     size: u64,
+    content_hash: String,
 }
 
 fn modified_ms(metadata: &fs::Metadata) -> u64 {
@@ -251,7 +253,11 @@ fn read_directory(path: &Path, depth: usize) -> Result<Vec<FileNode>, String> {
 
 fn allow_asset_directory(app: &tauri::AppHandle, path: &Path) {
     if let Ok(canonical) = fs::canonicalize(path) {
-        let _ = app.asset_protocol_scope().allow_directory(canonical, true);
+        // This expansion is only for rendering images; it is not user consent
+        // for opening or mutating files under this directory.
+        let _ = grants::with_internal_scope_update(|| {
+            app.asset_protocol_scope().allow_directory(canonical, true)
+        });
     }
 }
 
@@ -260,12 +266,14 @@ fn access_denied() -> String {
 }
 
 /// A path is user-authorized when it is covered by a persisted grant, or when
-/// Tauri's dialog populator marked the freshly picked path in its runtime scope.
-fn authorize_path(app: &tauri::AppHandle, store: &GrantStore, path: &Path) -> Result<(), String> {
+/// a native picker emitted a selection event for that exact path. Runtime
+/// asset-scope expansions made only to render relative images are excluded
+/// from that event source and must never authorize reads or mutations.
+fn authorize_path(store: &GrantStore, path: &Path) -> Result<(), String> {
     if store.allows_existing(path) {
         return Ok(());
     }
-    if app.asset_protocol_scope().is_allowed(path) {
+    if grants::is_exact_user_selection(path) {
         if path.is_dir() {
             store.record_workspace(path)?;
         } else {
@@ -295,7 +303,7 @@ fn read_workspace_core(path: &str) -> Result<Vec<FileNode>, String> {
 #[tauri::command(async)]
 fn read_workspace(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<Vec<FileNode>, String> {
     let root = PathBuf::from(&path);
-    authorize_path(&app, &store, &root)?;
+    authorize_path(&store, &root)?;
     let result = read_workspace_core(&path);
     if result.is_ok() {
         allow_asset_directory(&app, &root);
@@ -313,8 +321,14 @@ fn read_text_file_core(path: &str) -> Result<TextDocument, String> {
     if metadata.len() > MAX_DOCUMENT_BYTES {
         return Err(format!("文件超过 64 MiB，无法安全打开: {path}"));
     }
-    let content = fs::read_to_string(&file_path)
-        .map_err(|error| format!("无法以 UTF-8 读取文件 {}: {error}", file_path.display()))?;
+    let bytes = fs::read(&file_path)
+        .map_err(|error| format!("无法读取文件 {}: {error}", file_path.display()))?;
+    if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
+        return Err(format!("文件超过 64 MiB，无法安全打开: {path}"));
+    }
+    let content_hash = content_digest(&bytes);
+    let content = String::from_utf8(bytes)
+        .map_err(|_| format!("无法以 UTF-8 读取文件 {}", file_path.display()))?;
     Ok(TextDocument {
         path: file_path.to_string_lossy().to_string(),
         name: file_path
@@ -324,13 +338,14 @@ fn read_text_file_core(path: &str) -> Result<TextDocument, String> {
         content,
         modified_ms: modified_ms(&metadata),
         size: metadata.len(),
+        content_hash,
     })
 }
 
 #[tauri::command(async)]
 fn read_text_file(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<TextDocument, String> {
     let candidate = PathBuf::from(&path);
-    authorize_path(&app, &store, &candidate)?;
+    authorize_path(&store, &candidate)?;
     let result = read_text_file_core(&path);
     if result.is_ok() {
         if let Some(parent) = PathBuf::from(&path).parent() {
@@ -345,13 +360,14 @@ fn write_text_file_core(
     content: &str,
     expected_modified_ms: Option<u64>,
     expected_size: Option<u64>,
+    expected_content_hash: Option<String>,
     backup: Option<(&tauri::AppHandle, BackupPolicy)>,
 ) -> Result<SaveResult, String> {
     let _guard = file_mutation_guard();
     let file_path = PathBuf::from(path);
-    let expected = match (expected_modified_ms, expected_size) {
-        (Some(modified_ms), Some(size)) => Some(ExpectedFile { modified_ms, size }),
-        (None, None) => None,
+    let expected = match (expected_modified_ms, expected_size, expected_content_hash) {
+        (Some(modified_ms), Some(size), Some(content_hash)) => Some(ExpectedFile { modified_ms, size, content_hash }),
+        (None, None, None) => None,
         _ => return Err("保存版本信息不完整。".into()),
     };
     if let Some((app, policy)) = backup {
@@ -372,6 +388,7 @@ fn write_text_file_core(
     Ok(SaveResult {
         modified_ms: modified_ms(&metadata),
         size: metadata.len(),
+        content_hash: content_digest(content.as_bytes()),
     })
 }
 
@@ -383,14 +400,16 @@ fn write_text_file(
     content: String,
     expected_modified_ms: Option<u64>,
     expected_size: Option<u64>,
+    expected_content_hash: Option<String>,
     backup_policy: Option<BackupPolicy>,
 ) -> Result<SaveResult, String> {
-    authorize_path(&app, &store, &PathBuf::from(&path))?;
+    authorize_path(&store, &PathBuf::from(&path))?;
     write_text_file_core(
         &path,
         &content,
         expected_modified_ms,
         expected_size,
+        expected_content_hash,
         backup_policy.map(|policy| (&app, policy)),
     )
 }
@@ -452,6 +471,9 @@ fn create_file(store: tauri::State<'_, GrantStore>, parent: String, name: String
 
 #[tauri::command(async)]
 fn create_folder(store: tauri::State<'_, GrantStore>, parent: String, name: String) -> Result<String, String> {
+    // The welcome flow lets the picker choose a new workspace's parent. Accept
+    // that exact picker entry, then require the parent to be a workspace grant.
+    authorize_path(&store, Path::new(&parent))?;
     ensure_workspace_path(&store, Path::new(&parent))?;
     create_folder_core(parent, name)
 }
@@ -497,8 +519,8 @@ fn write_export_core(path: String, content: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn write_export(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String, content: String) -> Result<(), String> {
-    authorize_path(&app, &store, &PathBuf::from(&path))?;
+fn write_export(store: tauri::State<'_, GrantStore>, path: String, content: String) -> Result<(), String> {
+    authorize_path(&store, &PathBuf::from(&path))?;
     write_export_core(path, content)
 }
 
@@ -511,8 +533,8 @@ fn write_export_bytes_core(path: String, bytes: Vec<u8>) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-fn write_export_bytes(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String, bytes: Vec<u8>) -> Result<(), String> {
-    authorize_path(&app, &store, &PathBuf::from(&path))?;
+fn write_export_bytes(store: tauri::State<'_, GrantStore>, path: String, bytes: Vec<u8>) -> Result<(), String> {
+    authorize_path(&store, &PathBuf::from(&path))?;
     write_export_bytes_core(path, bytes)
 }
 
@@ -533,9 +555,9 @@ fn read_export_image_core(path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command(async)]
-fn read_export_image(app: tauri::AppHandle, store: tauri::State<'_, GrantStore>, path: String) -> Result<Vec<u8>, String> {
+fn read_export_image(store: tauri::State<'_, GrantStore>, path: String) -> Result<Vec<u8>, String> {
     let file_path = PathBuf::from(&path);
-    authorize_path(&app, &store, &file_path)?;
+    authorize_path(&store, &file_path)?;
     read_export_image_core(path)
 }
 
@@ -802,10 +824,12 @@ fn search_directory(
 #[tauri::command(async)]
 fn search_workspace(
     state: tauri::State<'_, SearchState>,
+    store: tauri::State<'_, GrantStore>,
     root: String,
     query: String,
     request_id: Option<String>,
 ) -> Result<SearchResponse, String> {
+    ensure_workspace_path(&store, Path::new(&root))?;
     let key = request_id.unwrap_or_else(|| "default".into());
     let token = Arc::new(AtomicBool::new(false));
     {
@@ -1011,6 +1035,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             let grants = GrantStore::load(app.handle()).map_err(std::io::Error::other)?;
+            grants::install_picker_selection_listener(app.handle());
             for path in &startup_payload.paths {
                 let _ = grants.record_file(Path::new(path));
                 let _ = app.asset_protocol_scope().allow_file(path);
@@ -1101,28 +1126,32 @@ mod tests {
         let root = temp_workspace("roundtrip");
         let path = root.join("hello.md");
         let path_text = path.to_string_lossy().to_string();
-        let result = write_text_file_core(&path_text, "# Hello\n\nWorld", None, None, None)
+        let result = write_text_file_core(&path_text, "# Hello\n\nWorld", None, None, None, None)
             .expect("write document");
         assert!(result.size > 0);
         let document = read_text_file_core(&path_text).expect("read document");
         assert_eq!(document.content, "# Hello\n\nWorld");
+        assert_eq!(result.content_hash, document.content_hash);
         let tree = read_workspace_core(&root.to_string_lossy()).expect("read workspace");
         assert_eq!(tree.len(), 1);
         assert_eq!(tree[0].name, "hello.md");
 
-        write_text_file_core(
+        let saved = write_text_file_core(
             &path_text,
             "# Updated",
             Some(document.modified_ms),
             Some(document.size),
+            Some(document.content_hash.clone()),
             None,
         )
         .expect("save current generation");
+        assert_eq!(saved.content_hash, content_digest(b"# Updated"));
         let conflict = write_text_file_core(
             &path_text,
             "stale edit",
             Some(document.modified_ms),
             Some(document.size),
+            Some(document.content_hash.clone()),
             None,
         )
         .err()

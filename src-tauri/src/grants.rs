@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use tauri::scope::fs::Event as ScopeEvent;
 use tauri::{AppHandle, Manager};
 
 const MAX_WORKSPACE_GRANTS: usize = 32;
@@ -106,6 +109,48 @@ fn is_under(key: &str, root: &str) -> bool {
     key == root || key.strip_prefix(root).map(|rest| rest.starts_with('/')).unwrap_or(false)
 }
 
+// Tauri's asset scope is shared by native dialogs, startup file arguments and
+// our read-only image expansion. The scope itself cannot distinguish which
+// PathAllowed event came from a user picker, so record only external events
+// and suppress the synchronous events emitted by our own image allow-list.
+thread_local! {
+    static INTERNAL_SCOPE_UPDATE: Cell<bool> = const { Cell::new(false) };
+}
+static PICKER_SELECTIONS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn picker_selections() -> &'static Mutex<HashSet<String>> {
+    PICKER_SELECTIONS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Run an internal asset-scope expansion without mistaking it for user consent.
+pub fn with_internal_scope_update<T>(update: impl FnOnce() -> T) -> T {
+    INTERNAL_SCOPE_UPDATE.with(|internal| {
+        let previous = internal.replace(true);
+        let result = update();
+        internal.set(previous);
+        result
+    })
+}
+
+fn record_scope_event(event: &ScopeEvent) {
+    if INTERNAL_SCOPE_UPDATE.with(Cell::get) { return; }
+    let ScopeEvent::PathAllowed(path) = event else { return; };
+    if let Some(key) = canonical_key(path) {
+        picker_selections().lock().unwrap_or_else(|error| error.into_inner()).insert(key);
+    }
+}
+
+/// Install before the first runtime dialog can emit a PathAllowed event.
+pub fn install_picker_selection_listener(app: &AppHandle) {
+    app.asset_protocol_scope().listen(|event| record_scope_event(event));
+}
+
+pub fn is_exact_user_selection(path: &Path) -> bool {
+    canonical_key(path)
+        .map(|key| picker_selections().lock().unwrap_or_else(|error| error.into_inner()).contains(&key))
+        .unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,6 +161,38 @@ mod tests {
         assert!(is_under("/tmp/notes/a.md", root));
         assert!(is_under("/tmp/notes/sub/a.md", root));
         assert!(!is_under("/tmp/notes-other/a.md", root));
+    }
+
+    #[test]
+    fn internal_image_scopes_never_become_picker_grants() {
+        let directory = tempfile::tempdir().unwrap();
+        let selected = directory.path().join("selected [draft].md");
+        let sibling = directory.path().join("sibling.md");
+        let picked_later = directory.path().join("picked-later.md");
+        fs::write(&selected, "selected").unwrap();
+        fs::write(&sibling, "sibling").unwrap();
+        fs::write(&picked_later, "later").unwrap();
+
+        record_scope_event(&ScopeEvent::PathAllowed(selected.clone()));
+        assert!(is_exact_user_selection(&selected));
+        assert!(!is_exact_user_selection(directory.path()));
+        assert!(!is_exact_user_selection(&sibling));
+
+        // read_text_file expands the parent and its children for images only.
+        with_internal_scope_update(|| {
+            assert!(INTERNAL_SCOPE_UPDATE.with(Cell::get));
+            for path in [directory.path(), sibling.as_path()] {
+                record_scope_event(&ScopeEvent::PathAllowed(path.to_path_buf()));
+            }
+        });
+        assert!(!INTERNAL_SCOPE_UPDATE.with(Cell::get));
+        assert!(!is_exact_user_selection(directory.path()));
+        assert!(!is_exact_user_selection(&sibling));
+
+        // A later native pick is an external event and is accepted explicitly.
+        record_scope_event(&ScopeEvent::PathAllowed(sibling.clone()));
+        assert!(is_exact_user_selection(&sibling));
+        assert!(!is_exact_user_selection(&picked_later));
     }
 }
 

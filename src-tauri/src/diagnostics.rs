@@ -136,7 +136,8 @@ pub fn diagnostics_info(app: AppHandle) -> Result<DiagnosticsInfo, String> {
 /// Export only the two bounded log files. Caller chooses the destination via
 /// the save dialog; no document content is read by this command.
 #[tauri::command(async)]
-pub fn export_diagnostics(app: AppHandle, destination: String) -> Result<String, String> {
+pub fn export_diagnostics(app: AppHandle, store: tauri::State<'_, crate::grants::GrantStore>, destination: String) -> Result<String, String> {
+    crate::authorize_path(&store, Path::new(&destination))?;
     let _guard = DIAGNOSTIC_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let directory = log_directory(&app)?;
     let mut output = Vec::new();
