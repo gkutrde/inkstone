@@ -35,8 +35,9 @@ export function markdownToHtml(markdown: string): string {
   return sanitizeRendered(rendered, false);
 }
 
-function hasMermaidFence(markdown: string): boolean {
-  return /^\s*(```|~~~)\s*mermaid\b/im.test(markdown);
+interface LooseCell {
+  text?: string;
+  tokens?: Token[];
 }
 
 interface LooseToken {
@@ -45,6 +46,24 @@ interface LooseToken {
   text?: string;
   tokens?: Token[];
   items?: { tokens?: Token[] }[];
+  header?: LooseCell[];
+  rows?: LooseCell[][];
+}
+
+function isMermaidCode(token: LooseToken): boolean {
+  return token.type === "code" && /^mermaid(?:\s|$)/i.test(String(token.lang ?? "").trim());
+}
+
+/** Inspect the lexer tree, including Mermaid fences nested in quotes/lists/tables. */
+function containsMermaid(tokens: Token[]): boolean {
+  return tokens.some((token) => {
+    const loose = token as unknown as LooseToken;
+    if (isMermaidCode(loose)) return true;
+    if (Array.isArray(loose.tokens) && containsMermaid(loose.tokens)) return true;
+    if (Array.isArray(loose.items) && loose.items.some((item) => Array.isArray(item.tokens) && containsMermaid(item.tokens))) return true;
+    if (Array.isArray(loose.header) && loose.header.some((cell) => Array.isArray(cell.tokens) && containsMermaid(cell.tokens))) return true;
+    return Array.isArray(loose.rows) && loose.rows.some((row) => row.some((cell) => Array.isArray(cell.tokens) && containsMermaid(cell.tokens)));
+  });
 }
 
 function mathHtml(latex: string, display: boolean): string {
@@ -64,7 +83,7 @@ function mathHtml(latex: string, display: boolean): string {
 async function replaceRichTokens(tokens: Token[], theme: ThemeName, warnings: string[]): Promise<void> {
   for (let index = 0; index < tokens.length; index += 1) {
     const loose = tokens[index] as unknown as LooseToken;
-    if (loose.type === "code" && /^mermaid(?:\s|$)/i.test(String(loose.lang ?? "").trim())) {
+    if (isMermaidCode(loose)) {
       const source = String(loose.text ?? "");
       try {
         const svg = await renderMermaidSvg(source, theme);
@@ -105,13 +124,23 @@ async function replaceRichTokens(tokens: Token[], theme: ThemeName, warnings: st
         if (Array.isArray(item.tokens)) await replaceRichTokens(item.tokens, theme, warnings);
       }
     }
+    // marked keeps table cells in header/rows rather than a generic tokens or
+    // items array. Walk them explicitly so inline math also becomes MathML.
+    for (const cell of loose.header ?? []) {
+      if (Array.isArray(cell.tokens)) await replaceRichTokens(cell.tokens, theme, warnings);
+    }
+    for (const row of loose.rows ?? []) {
+      for (const cell of row) {
+        if (Array.isArray(cell.tokens)) await replaceRichTokens(cell.tokens, theme, warnings);
+      }
+    }
   }
 }
 
 /** Async HTML conversion with lazy Mermaid + self-contained MathML formulas. */
 export async function markdownToHtmlWithMermaid(markdown: string, theme: ThemeName, warnings: string[] = []): Promise<string> {
-  if (!hasMermaidFence(markdown) && !markdown.includes("$")) return markdownToHtml(markdown);
   const tokens = marked.lexer(markdown, { gfm: true });
+  if (!markdown.includes("$") && !containsMermaid(tokens)) return markdownToHtml(markdown);
   await replaceRichTokens(tokens, theme, warnings);
   const rendered = marked.parser(tokens, { gfm: true, breaks: false }) as string;
   return sanitizeRendered(rendered, true);

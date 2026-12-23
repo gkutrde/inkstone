@@ -21,6 +21,7 @@ import { codeTheme } from "../lib/codeTheme";
 import { keepEditorLanguageMenusVisible } from "../lib/editorFloatingMenus";
 import { codeEditingExtensions, codeLanguages } from "../lib/codeEditing";
 import { isImeKeyEvent } from "../lib/keyboard";
+import { findCaseInsensitiveRanges } from "../lib/textSearch";
 import { latex as lazyLatex } from "../lib/lazyLatex";
 import { editorViewCtx, remarkCtx, schemaCtx, serializerCtx } from "@milkdown/kit/core";
 import { insertImageInputRule } from "@milkdown/kit/preset/commonmark";
@@ -115,7 +116,6 @@ interface TextMatch { from: number; to: number }
 
 function findTextMatches(view: EditorView, query: string): TextMatch[] {
   if (!query) return [];
-  const needle = query.toLocaleLowerCase();
   const segments: { docPos: number; searchPos: number; length: number }[] = [];
   let searchable = "";
   view.state.doc.descendants((node, pos) => {
@@ -127,22 +127,19 @@ function findTextMatches(view: EditorView, query: string): TextMatch[] {
     segments.push({ docPos: pos, searchPos: searchable.length, length: value.length });
     searchable += value;
   });
-  const haystack = searchable.toLocaleLowerCase();
   const matches: TextMatch[] = [];
-  let index = 0;
-  while (index < haystack.length) {
-    const found = haystack.indexOf(needle, index);
-    if (found < 0) break;
-    const end = found + needle.length;
-    const first = segments.find((segment) => found >= segment.searchPos && found < segment.searchPos + segment.length);
-    const last = segments.find((segment) => end - 1 >= segment.searchPos && end - 1 < segment.searchPos + segment.length);
+  // Match against the original UTF-16 text. Lowercasing can change string
+  // length (for example İ -> i + combining dot), so lowered indices are not
+  // valid ProseMirror positions or slice offsets.
+  for (const { from, to } of findCaseInsensitiveRanges(searchable, query)) {
+    const first = segments.find((segment) => from >= segment.searchPos && from < segment.searchPos + segment.length);
+    const last = segments.find((segment) => to - 1 >= segment.searchPos && to - 1 < segment.searchPos + segment.length);
     if (first && last) {
       matches.push({
-        from: first.docPos + found - first.searchPos,
-        to: last.docPos + end - last.searchPos
+        from: first.docPos + from - first.searchPos,
+        to: last.docPos + to - last.searchPos
       });
     }
-    index = found + Math.max(1, needle.length);
   }
   return matches;
 }

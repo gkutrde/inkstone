@@ -151,7 +151,12 @@
     return nodes;
   }
 
-  function readTextFile(rawPath) {
+  async function contentDigest(text) {
+    var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest)).map(function (byte) { return byte.toString(16).padStart(2, "0"); }).join("");
+  }
+
+  async function readTextFile(rawPath) {
     var path = normPath(rawPath);
     if (!has(files, path)) throw "无法读取文件信息: " + path;
     var info = meta[path] || { modifiedMs: BASE_MS, size: byteLength(files[path]) };
@@ -160,33 +165,38 @@
       name: baseOf(path),
       content: files[path],
       modifiedMs: info.modifiedMs,
-      size: info.size
+      size: info.size,
+      contentHash: await contentDigest(files[path])
     };
   }
 
-  function writeTextFile(args) {
+  async function writeTextFile(args) {
     var path = normPath(args.path);
     var content = typeof args.content === "string" ? args.content : String(args.content == null ? "" : args.content);
     var expectedModifiedMs = args.expectedModifiedMs;
     var expectedSize = args.expectedSize;
+    var expectedContentHash = args.expectedContentHash;
     var hasModified = expectedModifiedMs !== undefined && expectedModifiedMs !== null;
     var hasSize = expectedSize !== undefined && expectedSize !== null;
+    var hasHash = expectedContentHash !== undefined && expectedContentHash !== null;
 
     // Same contract as write_text_file in src-tauri/src/lib.rs.
-    if (hasModified !== hasSize) throw "保存版本信息不完整。";
+    if (hasModified !== hasSize || hasModified !== hasHash) throw "保存版本信息不完整。";
     if (hasModified) {
       var current = meta[path];
-      if (!current || current.modifiedMs !== expectedModifiedMs || current.size !== expectedSize) {
+      if (!current || current.modifiedMs !== expectedModifiedMs || current.size !== expectedSize || !has(files, path)) {
         throw SAVE_CONFLICT;
       }
+      if (await contentDigest(files[path]) !== expectedContentHash) throw SAVE_CONFLICT;
     }
     if (!has(files, path) && !hasModified) {
       throw "无法写入文件: " + path;
     }
 
+    var savedHash = await contentDigest(content);
     storeFile(path, content, nextModifiedMs());
     writes.push({ path: path, content: content, at: Date.now() });
-    return { modifiedMs: meta[path].modifiedMs, size: meta[path].size };
+    return { modifiedMs: meta[path].modifiedMs, size: meta[path].size, contentHash: savedHash };
   }
 
   function createFile(args) {

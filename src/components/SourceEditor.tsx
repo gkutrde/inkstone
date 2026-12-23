@@ -43,6 +43,7 @@ import type { ThemeName } from "../types";
 import { sourceCodeTheme } from "../lib/codeTheme";
 import { markInputStart, sinceModeSwitch } from "../lib/editorMetrics";
 import { codeEditingExtensions, codeLanguages } from "../lib/codeEditing";
+import { findCaseInsensitiveRanges } from "../lib/textSearch";
 
 /** Crisp vector chevron in its own fixed-width gutter column (never text glyph "⌄"/"›"). */
 function foldMarkerDOM(open: boolean): HTMLElement {
@@ -259,17 +260,14 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     findNext: (query: string, backwards = false) => {
       const view = viewRef.current;
       if (!view || !query) return false;
-      const text = view.state.doc.toString();
-      const haystack = text.toLocaleLowerCase();
-      const needle = query.toLocaleLowerCase();
+      const matches = findCaseInsensitiveRanges(view.state.doc.toString(), query);
+      if (!matches.length) return false;
       const selection = view.state.selection.main;
-      let index = backwards
-        ? haystack.lastIndexOf(needle, Math.max(0, selection.from - 1))
-        : haystack.indexOf(needle, selection.to);
-      if (index < 0) index = backwards ? haystack.lastIndexOf(needle) : haystack.indexOf(needle);
-      if (index < 0) return false;
+      const match = backwards
+        ? [...matches].reverse().find((item) => item.from < selection.from) ?? matches[matches.length - 1]
+        : matches.find((item) => item.from >= selection.to) ?? matches[0];
       view.dispatch({
-        selection: { anchor: index, head: index + query.length },
+        selection: { anchor: match.from, head: match.to },
         scrollIntoView: true
       });
       return true;
@@ -277,14 +275,17 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
     replaceCurrent: (query: string, replacement: string) => {
       const view = viewRef.current;
       if (!view || !query) return false;
-      const needle = query.toLocaleLowerCase();
       let { from, to } = view.state.selection.main;
-      const selected = view.state.sliceDoc(from, to).toLocaleLowerCase();
-      if (selected !== needle) {
-        const index = view.state.doc.toString().toLocaleLowerCase().indexOf(needle);
-        if (index < 0) return false;
-        from = index;
-        to = index + query.length;
+      const selected = view.state.sliceDoc(from, to);
+      const selectedMatches = findCaseInsensitiveRanges(selected, query);
+      const selectionIsMatch = selectedMatches.length === 1
+        && selectedMatches[0].from === 0
+        && selectedMatches[0].to === selected.length;
+      if (!selectionIsMatch) {
+        const first = findCaseInsensitiveRanges(view.state.doc.toString(), query)[0];
+        if (!first) return false;
+        from = first.from;
+        to = first.to;
       }
       view.dispatch({ changes: { from, to, insert: replacement } });
       return true;

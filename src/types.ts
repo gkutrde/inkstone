@@ -32,6 +32,8 @@ export interface TextDocument {
   content: string;
   modifiedMs: number;
   size: number;
+  /** SHA-256 of the UTF-8 bytes exactly as read from disk. */
+  contentHash?: string;
 }
 
 export type EditorMode = "rich" | "source";
@@ -46,6 +48,7 @@ export interface Tab {
   mode: EditorMode;
   modifiedMs?: number;
   size?: number;
+  contentHash?: string;
 }
 
 export interface OutlineItem {
@@ -72,6 +75,7 @@ export interface Settings {
 export interface SaveResult {
   modifiedMs: number;
   size: number;
+  contentHash?: string;
 }
 
 export interface StorageInfo {

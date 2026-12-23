@@ -1,13 +1,19 @@
+use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 use tempfile::NamedTempFile;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExpectedFile {
     pub modified_ms: u64,
     pub size: u64,
+    pub content_hash: String,
+}
+
+pub fn content_digest(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn modified_ms(metadata: &fs::Metadata) -> u64 {
@@ -23,10 +29,17 @@ fn conflict_error() -> String {
     "SAVE_CONFLICT:磁盘上的文件已变化。请重新打开文稿，或使用另存为保留当前内容。".into()
 }
 
-fn verify_expected(path: &Path, expected: Option<ExpectedFile>) -> Result<(), String> {
+fn verify_expected(path: &Path, expected: Option<&ExpectedFile>) -> Result<(), String> {
     let Some(expected) = expected else { return Ok(()); };
     let metadata = fs::metadata(path).map_err(|_| conflict_error())?;
     if modified_ms(&metadata) != expected.modified_ms || metadata.len() != expected.size {
+        return Err(conflict_error());
+    }
+    // Timestamp and length alone are not a content version: an external edit
+    // can keep the same length, land in the same millisecond, or restore the
+    // old mtime. Only a matching content digest proves it is the same revision.
+    let current = fs::read(path).map_err(|_| conflict_error())?;
+    if content_digest(&current) != expected.content_hash {
         return Err(conflict_error());
     }
     Ok(())
@@ -59,7 +72,7 @@ pub fn atomic_write_versioned(
     if expected.is_some() && existing.is_none() {
         return Err(conflict_error());
     }
-    if let Some(expected) = expected {
+    if let Some(expected) = expected.as_ref() {
         verify_expected(path, Some(expected))?;
     }
     if let Some(metadata) = &existing {
@@ -84,7 +97,7 @@ pub fn atomic_write_versioned(
             .set_permissions(metadata.permissions())
             .map_err(|error| format!("无法保留文件权限: {error}"))?;
     }
-    verify_expected(path, expected)?;
+    verify_expected(path, expected.as_ref())?;
     temporary
         .persist(path)
         .map_err(|error| format!("无法替换目标文件 {}: {}", path.display(), error.error))?;
@@ -151,6 +164,7 @@ mod tests {
         let stale = ExpectedFile {
             modified_ms: modified_ms(&metadata).saturating_add(1000),
             size: metadata.len(),
+            content_hash: content_digest(b"current"),
         };
         assert!(atomic_write_versioned(&path, b"stale edit", Some(stale)).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "current");
@@ -158,9 +172,39 @@ mod tests {
         let current = ExpectedFile {
             modified_ms: modified_ms(&metadata),
             size: metadata.len(),
+            content_hash: content_digest(b"current"),
         };
         atomic_write_versioned(&path, b"accepted", Some(current)).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "accepted");
+    }
+
+    #[test]
+    fn same_size_and_restored_mtime_cannot_hide_external_edit() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("same-metadata.md");
+        atomic_write(&path, b"original").unwrap();
+        let metadata = fs::metadata(&path).unwrap();
+        let expected = ExpectedFile {
+            modified_ms: modified_ms(&metadata),
+            size: metadata.len(),
+            content_hash: content_digest(b"original"),
+        };
+
+        atomic_write(&path, b"external").unwrap();
+        let original_time = UNIX_EPOCH + std::time::Duration::from_millis(expected.modified_ms);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(original_time))
+            .unwrap();
+        let disguised = fs::metadata(&path).unwrap();
+        assert_eq!(modified_ms(&disguised), expected.modified_ms);
+        assert_eq!(disguised.len(), expected.size);
+
+        let error = atomic_write_versioned(&path, b"stale save", Some(expected)).unwrap_err();
+        assert!(error.starts_with("SAVE_CONFLICT:"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external");
     }
 
     #[test]

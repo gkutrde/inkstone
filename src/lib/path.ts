@@ -72,6 +72,16 @@ export function markdownLinkPath(path: string): string {
   return normalizeSlashes(path);
 }
 
+const MARKDOWN_EXTENSIONS = new Set(["md", "markdown", "mdown", "mkd", "txt"]);
+
+/** Use the same extension allowlist as the Rust workspace scanner. */
+export function hasMarkdownExtension(path: string): boolean {
+  const name = baseName(path);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return false;
+  return MARKDOWN_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
+
 export function withMarkdownExtension(path: string): string {
-  return /\.[A-Za-z0-9]+$/.test(path) ? path : path + ".md";
+  return hasMarkdownExtension(path) ? path : path + ".md";
 }
