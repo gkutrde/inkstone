@@ -1,7 +1,7 @@
 {
   "name": "inkstone",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A local-first Markdown writing studio for Windows with Tauri, React and Rust.",
   "license": "MIT",
   "repository": {
@@ -27,7 +27,8 @@
     "test:perf:source": "python scripts/perf/source_typing_e2e.py --model ascii && python scripts/perf/source_typing_e2e.py --model cjk",
     "test:hardening": "python scripts/hardening-features-e2e.py",
     "test:review-fixes": "node scripts/review-fixes-regression.mjs",
-    "test:reading": "python scripts/reading-mode-e2e.py"
+    "test:reading": "python scripts/reading-mode-e2e.py",
+    "test:android-ui": "python scripts/android-mobile-e2e.py"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

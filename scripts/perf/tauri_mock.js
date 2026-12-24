@@ -421,6 +421,20 @@
         return true;
       case "plugin:opener|reveal_item_in_dir":
         return undefined;
+      case "android_library_workspace":
+        return window.__ANDROID_LIBRARY_DIR || "C:/android-library";
+      case "android_import_markdown":
+        if (window.__ANDROID_IMPORT_ERROR) throw String(window.__ANDROID_IMPORT_ERROR);
+        return Array.isArray(window.__ANDROID_IMPORT_PATHS) ? window.__ANDROID_IMPORT_PATHS.slice() : [];
+      case "android_export_document":
+        if (!Array.isArray(window.__ANDROID_EXPORTS)) window.__ANDROID_EXPORTS = [];
+        window.__ANDROID_EXPORTS.push({
+          defaultName: payload.defaultName,
+          mimeType: payload.mimeType,
+          byteLength: atob(String(payload.contentBase64 || "")).length
+        });
+        return ("__ANDROID_EXPORT_URI" in window) ? window.__ANDROID_EXPORT_URI
+          : ("content://mock.downloads/" + encodeURIComponent(payload.defaultName || "export.md"));
       default:
         throw new Error("unmocked command: " + cmd);
     }

@@ -1,3 +1,4 @@
+mod android_library;
 mod backups;
 mod diagnostics;
 mod file_io;
@@ -111,6 +112,8 @@ mod window_shape {
 
 static FILE_MUTATION_LOCK: Mutex<()> = Mutex::new(());
 static IMAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
+#[cfg(target_os = "android")]
+static ANDROID_EXPORT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct SearchState {
@@ -458,9 +461,72 @@ fn rename_path_core(path: String, new_name: String) -> Result<String, String> {
     Ok(target.to_string_lossy().to_string())
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn trash_path_core(path: String) -> Result<(), String> {
     let _guard = file_mutation_guard();
     trash::delete(PathBuf::from(&path)).map_err(|error| format!("无法移到回收站: {error}"))
+}
+
+#[cfg(target_os = "android")]
+fn trash_path_core(path: String, app: &tauri::AppHandle) -> Result<(), String> {
+    let _guard = file_mutation_guard();
+    let source = PathBuf::from(&path);
+    let metadata = fs::symlink_metadata(&source)
+        .map_err(|error| format!("无法读取要移到回收站的文件信息: {error}"))?;
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| format!("无法确定安卓回收站目录: {error}"))?;
+    let trash_dir = cache_dir.join("trash");
+    fs::create_dir_all(&trash_dir)
+        .map_err(|error| format!("无法创建安卓回收站目录: {error}"))?;
+
+    let original_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "file".to_string());
+    let millis = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let mut destination = None;
+    for serial in 0..=9999u32 {
+        let name = if serial == 0 {
+            format!("{millis}_{original_name}")
+        } else {
+            format!("{millis}_{original_name}_{serial}")
+        };
+        let candidate = trash_dir.join(name);
+        if fs::symlink_metadata(&candidate).is_err() {
+            destination = Some(candidate);
+            break;
+        }
+    }
+    let destination = destination.ok_or("无法在安卓回收站中分配唯一文件名")?;
+
+    match fs::rename(&source, &destination) {
+        Ok(()) => Ok(()),
+        Err(_rename_error) if metadata.is_file() => {
+            // Cache and library can live on different mounts. Fall back to a
+            // byte copy, then remove the original only after the copy succeeds.
+            if let Err(copy_error) = fs::copy(&source, &destination) {
+                let _ = fs::remove_file(&destination);
+                return Err(format!("无法把文件复制到安卓回收站: {copy_error}"));
+            }
+            if let Err(remove_error) = fs::remove_file(&source) {
+                let _ = fs::remove_file(&destination);
+                return Err(format!("文件已复制到回收站，但无法移除原文件: {remove_error}"));
+            }
+            Ok(())
+        }
+        Err(error) => Err(format!("无法移到回收站: {error}")),
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn trash_path_core(_path: String) -> Result<(), String> {
+    Err("该功能当前平台暂未支持".into())
 }
 
 #[tauri::command(async)]
@@ -485,9 +551,21 @@ fn rename_path(store: tauri::State<'_, GrantStore>, path: String, new_name: Stri
 }
 
 #[tauri::command(async)]
-fn trash_path(store: tauri::State<'_, GrantStore>, path: String) -> Result<(), String> {
+fn trash_path(
+    store: tauri::State<'_, GrantStore>,
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<(), String> {
     ensure_workspace_path(&store, Path::new(&path))?;
-    trash_path_core(path)
+    #[cfg(target_os = "android")]
+    {
+        trash_path_core(path, &app)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = &app;
+        trash_path_core(path)
+    }
 }
 
 #[tauri::command]
@@ -964,6 +1042,7 @@ fn queue_open_payload(queue: &OpenQueue, payload: OpenPayload) {
     errors.extend(payload.errors);
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn focus_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -1004,6 +1083,231 @@ fn take_pending_open(state: tauri::State<OpenQueue>) -> OpenPayload {
     OpenPayload { paths, errors }
 }
 
+// ------------------------------------------------ Android private library ---
+
+#[cfg(target_os = "android")]
+fn android_workspace_directory(
+    app: &tauri::AppHandle,
+    store: &GrantStore,
+) -> Result<PathBuf, String> {
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| format!("无法确定安卓私有资料库目录: {error}"))?
+        .join("workspace");
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("无法创建安卓私有资料库目录: {error}"))?;
+    store.record_workspace(&directory)?;
+    // This only expands rendering scope; the persisted private workspace grant
+    // recorded above is the source of authorization for reading and writing.
+    allow_asset_directory(app, &directory);
+    fs::canonicalize(&directory)
+        .map_err(|error| format!("无法解析安卓私有资料库目录: {error}"))
+}
+
+#[cfg(target_os = "android")]
+struct AndroidExportTempGuard {
+    path: PathBuf,
+}
+
+#[cfg(target_os = "android")]
+impl Drop for AndroidExportTempGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+#[tauri::command(async)]
+fn android_library_workspace(
+    app: tauri::AppHandle,
+    store: tauri::State<'_, GrantStore>,
+) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        let directory = android_workspace_directory(&app, &store)?;
+        Ok(directory.to_string_lossy().into_owned())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (&app, &store);
+        Err("该功能仅 Android 平台支持".into())
+    }
+}
+
+#[tauri::command]
+async fn android_import_markdown(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = &app;
+        Err("该功能仅 Android 平台支持".into())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let picked = inkstone_saf::pick_markdown(&app).await?;
+        if picked.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let store = app.state::<GrantStore>();
+        let workspace = android_workspace_directory(&app, &store)?;
+        let cache_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| format!("无法确定安卓导入缓存目录: {error}"))?;
+        let import_dir = cache_dir.join("inkstone-imports");
+        let mut imported = Vec::new();
+        let mut errors = Vec::new();
+
+        for file in picked {
+            let label = if file.name.trim().is_empty() {
+                "未命名文件"
+            } else {
+                file.name.trim()
+            };
+            let staged = match android_library::validate_staged_file(&file.temp_path, &import_dir) {
+                Ok(path) => path,
+                Err(error) => {
+                    errors.push(format!("{label}: {error}"));
+                    continue;
+                }
+            };
+            let outcome = (|| -> Result<String, String> {
+                let initial_target = validated_child_path(&workspace, &file.name)?;
+                let original_name = initial_target
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or_else(|| format!("{label}: 文件名无效"))?
+                    .to_string();
+                if !android_library::is_supported_markdown_name(&original_name) {
+                    return Err(format!(
+                        "{label}: 不支持的文件类型，仅支持 Markdown / 文本文件。"
+                    ));
+                }
+                let metadata = fs::metadata(&staged)
+                    .map_err(|error| format!("{label}: 无法读取文件信息: {error}"))?;
+                if !metadata.is_file() {
+                    return Err(format!("{label}: 导入路径不是普通文件。"));
+                }
+                if !android_library::import_size_within_limit(metadata.len()) {
+                    return Err(format!("{label}: 文件超过 16 MiB，无法导入。"));
+                }
+                let bytes = fs::read(&staged)
+                    .map_err(|error| format!("{label}: 无法读取导入文件: {error}"))?;
+                if !android_library::import_size_within_limit(bytes.len() as u64) {
+                    return Err(format!("{label}: 文件超过 16 MiB，无法导入。"));
+                }
+                let content = android_library::decode_utf8_strip_bom(&bytes)
+                    .map_err(|error| format!("{label}: {error}"))?;
+
+                let target = {
+                    let _guard = file_mutation_guard();
+                    let candidate = android_library::unique_candidate_name(
+                        &original_name,
+                        |candidate| fs::symlink_metadata(workspace.join(candidate)).is_ok(),
+                    );
+                    let target = validated_child_path(&workspace, &candidate)?;
+                    write_new_file(&target, content.as_bytes())?;
+                    target
+                };
+                Ok(target.to_string_lossy().into_owned())
+            })();
+            // Staging files are owned by this import operation, success or not.
+            let _ = fs::remove_file(&staged);
+            match outcome {
+                Ok(path) => imported.push(path),
+                Err(error) => errors.push(error),
+            }
+        }
+
+        if imported.is_empty() {
+            if let Some(first_error) = errors.into_iter().next() {
+                Err(first_error)
+            } else {
+                Err("导入失败：没有成功导入任何文件。".into())
+            }
+        } else {
+            Ok(imported)
+        }
+    }
+}
+
+#[tauri::command]
+async fn android_export_document(
+    app: tauri::AppHandle,
+    default_name: String,
+    mime_type: String,
+    content_base64: String,
+) -> Result<Option<String>, String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (&app, default_name, mime_type, content_base64);
+        Err("该功能仅 Android 平台支持".into())
+    }
+    #[cfg(target_os = "android")]
+    {
+        if !android_library::is_allowed_export_mime(&mime_type) {
+            return Err("不支持的导出 MIME 类型。".into());
+        }
+        let default_name = path_utils::validate_child_name(&default_name)?;
+        let bytes = android_library::decode_export_base64(&content_base64)?;
+        let cache_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| format!("无法确定安卓导出缓存目录: {error}"))?;
+        let export_dir = cache_dir.join("inkstone-exports");
+        fs::create_dir_all(&export_dir)
+            .map_err(|error| format!("无法创建安卓导出暂存目录: {error}"))?;
+        let canonical_export_dir = fs::canonicalize(&export_dir)
+            .map_err(|error| format!("无法解析安卓导出暂存目录: {error}"))?;
+        let millis = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_millis())
+            .unwrap_or(0);
+
+        let mut staged_path = None;
+        for _ in 0..128 {
+            let serial = ANDROID_EXPORT_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let file_name = format!("inkstone-export-{millis}-{}-{serial}.tmp", std::process::id());
+            let candidate = canonical_export_dir.join(file_name);
+            let mut file = match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&candidate)
+            {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(format!("无法创建导出暂存文件: {error}")),
+            };
+            let written = {
+                use std::io::Write as _;
+                file.write_all(&bytes).and_then(|_| file.sync_all())
+            };
+            drop(file);
+            if let Err(error) = written {
+                let _ = fs::remove_file(&candidate);
+                return Err(format!("无法完整写入导出暂存文件: {error}"));
+            }
+            staged_path = Some(candidate);
+            break;
+        }
+        let Some(temp_path) = staged_path else {
+            return Err("无法分配唯一的导出暂存文件名。".into());
+        };
+        let _cleanup = AndroidExportTempGuard {
+            path: temp_path.clone(),
+        };
+        drop(bytes);
+        drop(content_base64);
+        inkstone_saf::write_document(
+            &app,
+            default_name,
+            mime_type,
+            temp_path.to_string_lossy().into_owned(),
+        )
+        .await
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let startup_args: Vec<String> = std::env::args_os()
@@ -1012,10 +1316,14 @@ pub fn run() {
         .collect();
     let startup_payload = collect_open_payload(&startup_args);
 
-    tauri::Builder::default()
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default()
         .manage(OpenQueue::default())
-        .manage(SearchState::default())
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        .manage(SearchState::default());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let payload = collect_open_payload(&argv.iter().skip(1).cloned().collect::<Vec<_>>());
             if payload.is_empty() {
                 focus_main_window(app);
@@ -1030,7 +1338,11 @@ pub fn run() {
             queue_open_payload(&queue, payload.clone());
             let _ = app.emit("inkstone://open-paths", payload);
             focus_main_window(app);
-        }))
+        }));
+    }
+
+    builder
+        .plugin(inkstone_saf::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
@@ -1050,8 +1362,15 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.emit("inkstone://close-requested", ());
+                #[cfg(not(target_os = "android"))]
+                {
+                    api.prevent_close();
+                    let _ = window.emit("inkstone://close-requested", ());
+                }
+                #[cfg(target_os = "android")]
+                {
+                    let _ = &api;
+                }
             }
             if matches!(
                 event,
@@ -1084,7 +1403,10 @@ pub fn run() {
             cancel_search,
             get_platform,
             take_pending_open,
-            workspace_writable
+            workspace_writable,
+            android_library_workspace,
+            android_import_markdown,
+            android_export_document
         ])
         .run({
             // Opt-in WebView2 CDP endpoint for automated desktop tests only.

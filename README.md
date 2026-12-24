@@ -1,10 +1,10 @@
 # Inkstone
 
-> **v0.4.0：新增阅读模式，像网页一样选择复制、防误改复习。** 在 v0.3.1 基础上新增「编辑｜源码｜阅读」第三段只读视图（`Ctrl+Alt+R` / `Esc`），保留大纲与查找、支持阅读态保存与直接打印，并确保外链只在系统默认浏览器打开。完整变更见 [更新日志](CHANGELOG.md) 与 [v0.4.0 发布说明](docs/RELEASE-0.4.0.md)。
+> **v0.5.0：新增 Android 安卓客户端，并融合专注模式长文档滚动修复。** 安卓版采用私有资料库与系统 SAF 文件导入导出，支持触控阅读模式与移动端安全区/返回键适配；Windows 端同时包含 v0.4.0 阅读模式与最新专注模式滚动修复。完整变更见 [更新日志](CHANGELOG.md) 与 [v0.5.0 发布说明](docs/RELEASE-0.5.0.md)。
 
 一个用 Rust 与 Tauri 构建的本地优先 Markdown 写作工作台。界面与交互为原创实现，不复刻 Typora 的品牌、主题或专有资源。
 
-> A local-first Markdown writing studio for Windows, built with Tauri 2, React 19, Rust and native Acrylic glass.
+> A local-first Markdown writing studio for Windows and Android, built with Tauri 2, React 19 and Rust (with native Acrylic glass on Windows).
 
 | 青花 · 日间（默认） | 墨玉 · 夜间 |
 | --- | --- |
@@ -12,7 +12,7 @@
 
 两张截图均由真实生产前端在 1440 × 900 下渲染。主标为青花瓷盘，并已统一到应用内顶栏、favicon、主程序、NSIS 安装器与卸载器。
 
-[下载 Windows 安装包](https://github.com/gkutrde/inkstone/releases/latest) · [设计文档](DESIGN.md) · [更新日志](CHANGELOG.md) · [MIT License](LICENSE.txt)
+[下载 Windows 安装包 / 安卓 APK](https://github.com/gkutrde/inkstone/releases/latest) · [设计文档](DESIGN.md) · [更新日志](CHANGELOG.md) · [MIT License](LICENSE.txt)
 
 ## 青花 / 墨玉 · 双境主题
 

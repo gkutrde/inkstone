@@ -1,5 +1,6 @@
 import { Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import type { ThemeName } from "../types";
+import { isAndroidRuntime } from "./platform";
 
 const NATIVE_GLASS_ATTRIBUTE = "nativeGlass";
 
@@ -27,6 +28,10 @@ function setNativeGlassAttribute(enabled: boolean): void {
  * visible and the window never turns into an empty transparent shell.
  */
 export async function syncDesktopGlass(reduceTransparency: boolean, theme: ThemeName): Promise<boolean> {
+  if (isAndroidRuntime()) {
+    setNativeGlassAttribute(false);
+    return false;
+  }
   if (!inTauri()) {
     setNativeGlassAttribute(false);
     return false;

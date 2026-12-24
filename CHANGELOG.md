@@ -1,5 +1,12 @@
 # Inkstone 更新日志
 
+## 0.5.0 — 2026-12-24
+
+- **新增 Android 安卓客户端**：包名 `com.inkstone.editor`，`minSdk 24` / `targetSdk 37`（compileSdk 37），Universal 签名 APK 同时内置 `arm64-v8a` 与 `x86_64` 原生库。安卓默认工作区为应用私有资料库（`app_local_data_dir()/workspace`），由 Rust 原生计算并登记授权，无需申请敏感存储权限，直接复用桌面自动保存、恢复仓草稿与文件树逻辑。
+- **本地 SAF 导入导出插件 `inkstone-saf`**：导入通过 `ACTION_OPEN_DOCUMENT` 由 Kotlin `ContentResolver` 流复制到应用缓存暂存目录，Rust 侧校验 canonical 路径前缀、扩展名白名单（`md`/`markdown`/`mdown`/`mkd`/`txt`）、严格 UTF-8（去 BOM）与单文件 16 MiB 上限，使用 `write_new_file` 不覆盖创建（同名自动 `(2)` 递增）；导出通过 `ACTION_CREATE_DOCUMENT`（`CATEGORY_OPENABLE`）与 `openOutputStream(uri, "wt")` 写出 DOCX/HTML/Markdown，限制 MIME 白名单与 32 MiB 大小上限，取消或失败如实返回，RAII 清理暂存文件。新增 IPC `android_library_workspace`、`android_import_markdown`、`android_export_document`，并同步 `scripts/perf/tauri_mock.js` 替身与 ACL schema。
+- **移动端界面与交互适配**：新增 `src/lib/platform.ts` 平台识别与 `src/styles/android.css`；隐藏 Win32 窗控与窗口拖动，侧栏底部按钮文案为「导入 Markdown」，欢迎页提供「导入 Markdown 学习资料」；隐藏「打印/另存 PDF」及 PDF 设置；侧栏抽屉支持点击遮罩收起、点击已打开文件树行自动收起；安全区采用 `max(env(...), 34px/24px)` 固定兜底避免状态栏与手势条遮挡；返回键按「关闭菜单/弹层 → 收起抽屉 → flush 草稿并退出 Activity」分级处理（补齐 `core:app:allow-exit` 权限）。
+- **平台隔离与桌面兼容**：`tauri-plugin-single-instance` 与 `trash` 仅在桌面目标链接；Android 删除文稿改为移入应用缓存下的 `trash` 回收目录，删除提示如实显示「移入应用回收目录」；窗口 Acrylic 玻璃与原生关闭拦截仅在桌面启用。Windows 端保留 v0.4.0 阅读模式，并合入最新 `main` 的专注模式长文档滚动修复（PR #6）。
+- **验证**：Rust 单测 33/33、`npx tsc --noEmit`、`npm run build`、`test:review-fixes`、`test:ui` 83/83、新增 `test:android-ui` 65/65、阅读模式 30/30、综合审查、替换回归、编辑回归与数据安全回归全部通过。在 Android 14（API 34，WebView 113）模拟器上以正式签名 release APK 实测 SAF 导入、同名 `(2)` 防覆盖、阅读态防误改、SAF 导出到下载目录并拉回校验字节一致、同密钥覆盖安装保留私有资料库数据、抽屉遮罩/树行收起与返回键层级退出均通过。Windows 安装包未做 Authenticode 签名；Android APK 使用自签名发布证书（非 Google Play 上架签名），实体手机安装未在本轮覆盖。
 ## 0.4.0 — 2026-12-24
 
 - **新增阅读模式（只读复习视图）**：顶部模式条扩展为「编辑｜源码｜阅读」三段（「阅读」在第三段），支持 `Ctrl+Alt+R` 切换、`Esc` 返回编辑（查找栏打开时第一次 `Esc` 只关闭查找栏）；`Ctrl+E` / `Ctrl+/` 保持原有编辑与源码切换；命令中心与快捷键帮助同步收录，按标签页独立记忆模式。

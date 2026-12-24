@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import WindowControls from "./components/WindowControls";
 import { syncDesktopGlass } from "./lib/windowGlass";
 import { isImeKeyEvent } from "./lib/keyboard";
@@ -82,8 +83,12 @@ import {
   exportDiagnostics,
   logDiagnostic,
   saveDiagnosticsAs,
-  storageInfo
+  storageInfo,
+  ensureAndroidLibraryWorkspace,
+  importAndroidMarkdownFiles,
+  exportAndroidDocument
 } from "./lib/api";
+import { bufferToBase64, isAndroidRuntime, textToBase64Utf8 } from "./lib/platform";
 import { extractOutline, countText } from "./lib/metrics";
 import { caseInsensitiveLiteralRegExp, countCaseInsensitiveMatches } from "./lib/textSearch";
 import { baseName, normalizeSlashes, withMarkdownExtension } from "./lib/path";
@@ -288,6 +293,7 @@ function relativeDocumentPath(path: string | null, workspace: string | null): st
 export default function App() {
   // Guarded so a normal production bundle never even reads the clock here.
   const renderStartedAt = metricsEnabled ? performance.now() : 0;
+  const isAndroid = isAndroidRuntime();
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [tree, setTree] = useState<FileNode[]>([]);
@@ -352,6 +358,7 @@ export default function App() {
   const closeRequestPendingRef = useRef(false);
   const openRequestRef = useRef(0);
   const workspaceRequestRef = useRef(0);
+  const androidLibraryInitialized = useRef(false);
   const restoredDrafts = useRef(tabs.some((tab) => tab.path === null && tab.content.length > 0));
   const draftRecoveryReady = useRef(false);
   const draftWarningShown = useRef(false);
@@ -568,7 +575,7 @@ export default function App() {
     }
   };
 
-  const openWorkspacePath = async (path: string) => {
+  const openWorkspacePath = async (path: string, automatic = false) => {
     const request = ++workspaceRequestRef.current;
     setBusy(true);
     try {
@@ -582,7 +589,7 @@ export default function App() {
         localStorage.setItem(WORKSPACES_KEY, JSON.stringify(next));
         return next;
       });
-      showToast("工作区已打开：" + baseName(path), "success");
+      if (!automatic) showToast("工作区已打开：" + baseName(path), "success");
     } catch (error) {
       if (request === workspaceRequestRef.current) showToast(String(error), "error");
     } finally {
@@ -594,6 +601,7 @@ export default function App() {
     const existing = tabs.find((tab) => samePath(tab.path, path));
     if (existing) {
       activateTab(existing.id);
+      if (isAndroid && viewportWidth <= 760) patchSettings({ showSidebar: false });
       window.requestAnimationFrame(() => {
         if (existing.mode === "source") sourceRef.current?.focus();
         else richRef.current?.focus();
@@ -607,6 +615,7 @@ export default function App() {
       const alreadyOpen = tabsRef.current.find((tab) => samePath(tab.path, document.path));
       if (alreadyOpen) {
         activateTab(alreadyOpen.id);
+        if (isAndroid && viewportWidth <= 760) patchSettings({ showSidebar: false });
         return;
       }
       const tab: Tab = {
@@ -624,6 +633,7 @@ export default function App() {
       setTabs((current) => [...current, tab]);
       activateTab(tab.id);
       rememberRecent(document.path, document.name);
+      if (isAndroid && viewportWidth <= 760) patchSettings({ showSidebar: false });
     } catch (error) {
       if (request === openRequestRef.current) showToast(String(error), "error");
     }
@@ -960,6 +970,10 @@ export default function App() {
   };
 
   const openFileDialog = async () => {
+    if (isAndroid) {
+      await handleAndroidImport();
+      return;
+    }
     try {
       const path = await pickMarkdownFile();
       if (path) await openDocument(path);
@@ -969,11 +983,27 @@ export default function App() {
   };
 
   const openFolderDialog = async () => {
+    if (isAndroid) {
+      await handleAndroidImport();
+      return;
+    }
     try {
       const path = await pickFolder();
       if (path) await openWorkspacePath(path);
     } catch (error) {
       showToast("无法打开文件夹选择器：" + String(error), "error");
+    }
+  };
+
+  const handleAndroidImport = async () => {
+    try {
+      const paths = await importAndroidMarkdownFiles();
+      if (!paths.length) return;
+      await refreshTree();
+      await openDocument(paths[0]);
+      patchSettings({ showSidebar: false });
+    } catch (error) {
+      showToast(String(error), "error");
     }
   };
 
@@ -1107,13 +1137,13 @@ export default function App() {
       return path === normalizedTarget || (node.isDir && path.startsWith(normalizedTarget + "/"));
     }).length;
     const confirmed = await confirmDialog(
-      "将“" + node.name + "”移到回收站？" + (dirtyAffected
+      "将“" + node.name + (isAndroid ? "”移入应用回收目录？" : "”移到回收站？") + (dirtyAffected
         ? " 其中 " + dirtyAffected + " 个标签还有未保存内容，这些编辑缓冲会被放弃。"
         : ""),
       {
-        title: "移到回收站",
+        title: isAndroid ? "移入应用回收目录" : "移到回收站",
         kind: "warning",
-        okLabel: dirtyAffected ? "放弃编辑并移回收站" : "移到回收站",
+        okLabel: isAndroid ? "移入回收目录" : (dirtyAffected ? "放弃编辑并移回收站" : "移到回收站"),
         cancelLabel: "取消"
       }
     );
@@ -1134,7 +1164,7 @@ export default function App() {
       setTabs(next);
       if (activeGone) setActiveId(next[0]?.id ?? null);
       if (!currentWorkspaceRemoved) await refreshTree();
-      showToast("已移到回收站", "success");
+      showToast(isAndroid ? "已移入应用回收目录" : "已移到回收站", "success");
     } catch (error) {
       showToast(String(error), "error");
     }
@@ -1145,15 +1175,25 @@ export default function App() {
     const tab = activeTab;
     const content = freshContentForTab(tab);
     const defaultName = tab.name.replace(/\.[^.]+$/, "") + ".html";
-    const target = await saveHtmlAs(
-      workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
-    );
-    if (!target) return;
+    let target: string | null = null;
+    if (!isAndroid) {
+      target = await saveHtmlAs(
+        workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
+      );
+      if (!target) return;
+    }
     setExporting(true);
     try {
       const { standaloneHtmlWithMermaid } = await import("./lib/export-html");
       const warnings: string[] = [];
       const html = await standaloneHtmlWithMermaid(tab.name, content, tab.path, settings.theme, warnings);
+      if (isAndroid) {
+        if (warnings.length) void logDiagnostic("warn", "html_export_partial", "warnings=" + warnings.length);
+        const uri = await exportAndroidDocument(defaultName, "text/html", textToBase64Utf8(html));
+        if (uri) showToast("已导出到所选位置", "success");
+        return;
+      }
+      if (!target) return;
       await writeExport(target, html);
       if (warnings.length) {
         void logDiagnostic("warn", "html_export_partial", "warnings=" + warnings.length);
@@ -1173,13 +1213,22 @@ export default function App() {
     const tab = activeTab;
     const content = freshContentForTab(tab);
     const defaultName = tab.name.replace(/\.[^.]+$/, "") + ".md";
-    const chosen = await saveMarkdownAs(
-      workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
-    );
-    if (!chosen) return;
-    const target = withMarkdownExtension(chosen);
+    let target: string | null = null;
+    if (!isAndroid) {
+      const chosen = await saveMarkdownAs(
+        workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
+      );
+      if (!chosen) return;
+      target = withMarkdownExtension(chosen);
+    }
     setExporting(true);
     try {
+      if (isAndroid) {
+        const uri = await exportAndroidDocument(defaultName, "text/markdown", textToBase64Utf8(content));
+        if (uri) showToast("已导出到所选位置", "success");
+        return;
+      }
+      if (!target) return;
       await writeExport(target, content);
       showToast("Markdown 副本已导出", "success");
     } catch (error) {
@@ -1194,11 +1243,14 @@ export default function App() {
     const tab = activeTab;
     const content = freshContentForTab(tab);
     const defaultName = tab.name.replace(/\.[^.]+$/, "") + ".docx";
-    const chosen = await saveDocxAs(
-      workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
-    );
-    if (!chosen) return;
-    const target = /\.docx$/i.test(chosen) ? chosen : chosen + ".docx";
+    let target: string | null = null;
+    if (!isAndroid) {
+      const chosen = await saveDocxAs(
+        workspace ? normalizeSlashes(workspace) + "/" + defaultName : defaultName
+      );
+      if (!chosen) return;
+      target = /\.docx$/i.test(chosen) ? chosen : chosen + ".docx";
+    }
     setExporting(true);
     try {
       const { buildDocx } = await import("./lib/docx-export");
@@ -1209,6 +1261,17 @@ export default function App() {
         workspace,
         theme: settings.theme
       });
+      if (isAndroid) {
+        if (result.warnings.length) void logDiagnostic("warn", "docx_export_partial", "warnings=" + result.warnings.length);
+        const uri = await exportAndroidDocument(
+          defaultName,
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          bufferToBase64(new Uint8Array(result.bytes))
+        );
+        if (uri) showToast("已导出到所选位置", "success");
+        return;
+      }
+      if (!target) return;
       await writeExportBytes(target, result.bytes);
       if (result.warnings.length) {
         showToast(
@@ -1484,7 +1547,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
+    if (!("__TAURI_INTERNALS__" in window) || isAndroid) return;
     const saved = localStorage.getItem(WORKSPACE_KEY);
     if (!saved) return;
     // Keep the key on failure: the welcome page should offer a re-pick instead
@@ -1498,6 +1561,16 @@ export default function App() {
         showToast("上次工作区不可用：" + saved + "，请重新选择。", "error");
       }
     })();
+  }, []);
+
+  useEffect(() => {
+    if (!isAndroid || androidLibraryInitialized.current) return;
+    androidLibraryInitialized.current = true;
+    void ensureAndroidLibraryWorkspace()
+      .then((path) => {
+        if (path) return openWorkspacePath(path, true);
+      })
+      .catch((error) => showToast(String(error), "error"));
   }, []);
 
   useEffect(() => {
@@ -2102,6 +2175,7 @@ export default function App() {
   const onSidebarReveal = useLatestCallback((node: FileNode) => { void revealInExplorer(node.path); });
   const onSidebarClose = useLatestCallback(() => patchSettings({ showSidebar: false }));
   const onSidebarOpenRecent = useLatestCallback((path: string) => { void openDocument(path); });
+  const onAndroidImport = useLatestCallback(() => { void handleAndroidImport(); });
   const onSidebarOpenRecovery = useLatestCallback(() => {
     if (storage?.recovery.directory) openStorageFolder(storage.recovery.directory);
     else setSettingsOpen(true);
@@ -2109,6 +2183,67 @@ export default function App() {
   const onOutlineJump = useLatestCallback(jumpOutline);
   const onOutlineClose = useLatestCallback(() => patchSettings({ showOutline: false }));
   const onOutlineFocusMode = useLatestCallback(toggleFocusMode);
+  const onAndroidBackPressed = useLatestCallback(async () => {
+    if (prompt) {
+      setPrompt(null);
+      return;
+    }
+    if (shortcutsOpen) {
+      setShortcutsOpen(false);
+      return;
+    }
+    if (commandOpen) {
+      setCommandOpen(false);
+      return;
+    }
+    if (settingsOpen) {
+      setSettingsOpen(false);
+      return;
+    }
+    if (exportOpen) {
+      setExportOpen(false);
+      return;
+    }
+    if (findOpen) {
+      closeFind();
+      return;
+    }
+    if (viewportWidth <= 760 && settings.showSidebar) {
+      patchSettings({ showSidebar: false });
+      return;
+    }
+    if (outlineDrawer) {
+      patchSettings({ showOutline: false });
+      return;
+    }
+    const current = tabsRef.current;
+    const active = current.find((tab) => tab.id === activeIdRef.current) ?? null;
+    const markdown = flushTabContent(active);
+    const persisted = markdown !== null && active
+      ? current.map((tab) => tab.id === active.id ? { ...tab, content: markdown } : tab)
+      : current;
+    persistDraftsBestEffortSync(persisted);
+    try {
+      await exit(0);
+    } catch (error) {
+      showToast("无法退出应用：" + String(error), "error");
+    }
+  });
+
+  useEffect(() => {
+    if (!isAndroid) return;
+    let cancelled = false;
+    const listener = onBackButtonPress(() => { void onAndroidBackPressed(); });
+    void listener
+      .then((handle) => {
+        if (cancelled) return handle.unregister();
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      void listener.then((handle) => handle.unregister()).catch(() => undefined);
+    };
+  }, [isAndroid, onAndroidBackPressed]);
 
   const editorStyle = useMemo<CSSProperties>(() => ({
     "--editor-font-size": settings.fontSize + "px",
@@ -2140,7 +2275,7 @@ export default function App() {
       data-theme={settings.theme}
     >
       <header className="app-header">
-        <div className="brand-block" onMouseDown={startWindowDrag} onDoubleClick={toggleWindowMaximize}>
+        <div className="brand-block" onMouseDown={isAndroid ? undefined : startWindowDrag} onDoubleClick={isAndroid ? undefined : toggleWindowMaximize}>
           <img className="brand-mark" src={brandMark} alt="" aria-hidden="true" draggable={false} />
           <div className="brand-copy">
             <strong>Inkstone</strong>
@@ -2210,7 +2345,7 @@ export default function App() {
             </button>
           </div>
         )}
-        <div className="header-drag-space" onMouseDown={startWindowDrag} onDoubleClick={toggleWindowMaximize} aria-hidden="true" />
+        <div className="header-drag-space" onMouseDown={isAndroid ? undefined : startWindowDrag} onDoubleClick={isAndroid ? undefined : toggleWindowMaximize} aria-hidden="true" />
         <button className="command-trigger" onClick={openCommandCenter} aria-label="打开命令中心">
           <Search size={14} strokeWidth={1.8} />
           <span>搜索命令</span>
@@ -2258,11 +2393,15 @@ export default function App() {
                   <FileText size={16} />
                   <span>Markdown 副本<small>原始 Markdown 内容</small></span>
                 </button>
-                <div className="export-menu-divider" />
-                <button role="menuitem" onClick={() => { setExportOpen(false); printDocument(); }}>
-                  <Printer size={16} />
-                  <span>打印 / 另存 PDF<small>通过系统打印窗口</small></span>
-                </button>
+                {!isAndroid && (
+                  <>
+                    <div className="export-menu-divider" />
+                    <button role="menuitem" onClick={() => { setExportOpen(false); printDocument(); }}>
+                      <Printer size={16} />
+                      <span>打印 / 另存 PDF<small>通过系统打印窗口</small></span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -2395,6 +2534,7 @@ export default function App() {
                   </label>
                 )}
                 </section>
+                {!isAndroid && (
                 <div className="pdf-settings" role="group" aria-label="打印与 PDF 版式">
                   <div className="pdf-settings-title">打印 / 另存 PDF</div>
                   <div className="pdf-settings-grid">
@@ -2419,7 +2559,8 @@ export default function App() {
                   </label>
                   <small>通过系统打印窗口另存为 PDF；设置只影响版式，不改写文稿。</small>
                 </div>
-                {isDesktopRuntime() && storage && (
+                )}
+                {!isAndroid && isDesktopRuntime() && storage && (
                   <div className="settings-storage" role="group" aria-label="本机数据与诊断">
                     <div className="settings-storage-copy">
                       <strong>本机数据</strong>
@@ -2439,13 +2580,17 @@ export default function App() {
             )}
           </div>
         </div>
-        <MemoWindowControls onClose={onWindowClose} />
+        {!isAndroid && <MemoWindowControls onClose={onWindowClose} />}
       </header>
 
       {focusMode && (
-        <div className="focus-window-bar" onMouseDown={startWindowDrag}>
-          <MemoWindowControls onClose={onWindowClose} />
+        <div className="focus-window-bar" onMouseDown={isAndroid ? undefined : startWindowDrag}>
+          {!isAndroid && <MemoWindowControls onClose={onWindowClose} />}
         </div>
+      )}
+
+      {isAndroid && sidebarDrawer && (
+        <div className="android-drawer-backdrop" onClick={() => patchSettings({ showSidebar: false })} aria-hidden="true" />
       )}
 
       <div
@@ -2458,6 +2603,7 @@ export default function App() {
             tree={tree}
             activePath={activeTab?.path ?? null}
             onOpenFolder={onSidebarOpenFolder}
+            openFolderLabel={isAndroid ? "导入 Markdown" : undefined}
             onNewDocument={onSidebarNewDocument}
             onPickFile={onSidebarPickFile}
             onOpenFile={onSidebarOpenFile}
@@ -2655,18 +2801,33 @@ export default function App() {
                   一个轻盈、专注，只属于你的 Markdown 写作空间。
                 </p>
                 <div className="welcome-actions">
-                  <button className="primary-button" onClick={newDocument}>
-                    <PenLine size={16} /> 新建文稿
-                  </button>
-                  <button className="text-button" onClick={() => void openFileDialog()}>
-                    <FolderOpen size={15} /> 打开文件
-                  </button>
+                  {isAndroid ? (
+                    <>
+                      <button className="primary-button android-import-button" onClick={() => void handleAndroidImport()}>
+                        <FolderOpen size={16} /> 导入 Markdown 学习资料
+                      </button>
+                      <button className="text-button android-new-note" onClick={newDocument}>
+                        <PenLine size={15} /> 新建笔记
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="primary-button" onClick={newDocument}>
+                        <PenLine size={16} /> 新建文稿
+                      </button>
+                      <button className="text-button" onClick={() => void openFileDialog()}>
+                        <FolderOpen size={15} /> 打开文件
+                      </button>
+                    </>
+                  )}
                 </div>
-                <div className="welcome-secondary">
-                  <button onClick={() => void openFolderDialog()}><FolderOpen size={13} /> 打开文件夹</button>
-                  <span aria-hidden="true">·</span>
-                  <button onClick={() => void askNewWorkspace()}><FolderPlus size={13} /> 新建工作区</button>
-                </div>
+                {!isAndroid && (
+                  <div className="welcome-secondary">
+                    <button onClick={() => void openFolderDialog()}><FolderOpen size={13} /> 打开文件夹</button>
+                    <span aria-hidden="true">·</span>
+                    <button onClick={() => void askNewWorkspace()}><FolderPlus size={13} /> 新建工作区</button>
+                  </div>
+                )}
                 {recentWorkspaces.length > 0 && (
                   <div className="welcome-workspaces">
                     <div className="welcome-workspaces-head">最近工作区</div>

@@ -31,6 +31,7 @@ interface SidebarProps {
   tree: FileNode[];
   activePath: string | null;
   onOpenFolder: () => void;
+  openFolderLabel?: string;
   onNewDocument: () => void;
   onPickFile: () => void;
   onOpenFile: (path: string) => void;
@@ -170,6 +171,7 @@ function Sidebar({
   tree,
   activePath,
   onOpenFolder,
+  openFolderLabel = "切换工作区",
   onNewDocument,
   onPickFile,
   onOpenFile,
@@ -579,9 +581,9 @@ function Sidebar({
 
       <div className="sidebar-footer">
         {workspace && (
-          <button type="button" className="open-folder-link" onClick={onOpenFolder}>
+          <button type="button" className="open-folder-link" onClick={onOpenFolder} title={openFolderLabel}>
             <FolderOpen size={13} />
-            切换工作区
+            {openFolderLabel}
           </button>
         )}
         <span className="local-note"><HardDrive size={12} aria-hidden="true" />本地存储</span>

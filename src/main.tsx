@@ -14,6 +14,8 @@ import "./styles/overlays.css";
 import "./styles/source-editor.css";
 import "./styles/rich-editor.css";
 import "./styles/finish.css";
+import "./styles/android.css";
+import { isAndroidRuntime } from "./lib/platform";
 import {
   installWindowProbe,
   metricsEnabled,
@@ -31,7 +33,9 @@ try {
   document.documentElement.dataset.theme = "paper";
 }
 
-if ("__TAURI_INTERNALS__" in window && !("__PERF_FS" in window)) {
+document.documentElement.dataset.platform = isAndroidRuntime() ? "android" : "desktop";
+
+if ("__TAURI_INTERNALS__" in window && !("__PERF_FS" in window) && !isAndroidRuntime()) {
   document.documentElement.dataset.desktopFrame = "true";
 }
 
