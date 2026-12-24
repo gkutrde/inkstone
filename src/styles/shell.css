@@ -589,8 +589,9 @@ html[data-desktop-frame="true"] .app.studio-r3 .settings-popover,
 .app.studio-r3.is-focus .sidebar,
 .app.studio-r3.is-focus .outline-panel,
 .app.studio-r3.is-focus .statusbar { display: none; }
-.app.studio-r3.is-focus .workspace-shell { display: block; padding: 0; margin: 0; }
-.app.studio-r3.is-focus .main-column { width: 100%; min-height: 100%; background: var(--bg-paper); }
+.app.studio-r3.is-focus .workspace-shell,
+html[data-desktop-frame="true"] .app.studio-r3.is-focus .workspace-shell { display: flex; padding: 0; margin: 0; }
+.app.studio-r3.is-focus .main-column { width: 100%; min-height: 0; background: var(--bg-paper); }
 .app.studio-r3.is-focus .editor-viewport { padding: 44px 0 88px; background: var(--bg-paper); }
 .app.studio-r3.is-focus .editor-paper { width: 100%; margin: 0; border: 0; border-radius: 0; background: var(--bg-paper); box-shadow: none; }
 .app.studio-r3.is-focus .editor-paper .rich-editor-root .milkdown .ProseMirror { max-width: min(var(--reading-measure, 740px), calc(100% - 80px)); padding-top: 0; }
