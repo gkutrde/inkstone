@@ -175,6 +175,18 @@ export async function exportDiagnostics(destination: string): Promise<string> {
   return invoke("export_diagnostics", { destination });
 }
 
+export async function ensureAndroidLibraryWorkspace(): Promise<string> {
+  return invoke("android_library_workspace");
+}
+
+export async function importAndroidMarkdownFiles(): Promise<string[]> {
+  return invoke("android_import_markdown");
+}
+
+export async function exportAndroidDocument(defaultName: string, mimeType: string, contentBase64: string): Promise<string | null> {
+  return invoke("android_export_document", { defaultName, mimeType, contentBase64 });
+}
+
 export async function saveDiagnosticsAs(defaultPath?: string): Promise<string | null> {
   const result = await save({
     title: "导出诊断日志",

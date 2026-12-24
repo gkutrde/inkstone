@@ -1,0 +1,433 @@
+/* Android phone shell. Every rule is scoped to the Android platform attribute;
+   desktop and ordinary browser windows keep the original R4/iOS cascade. */
+
+html[data-platform="android"],
+html[data-platform="android"] body {
+  background: var(--bg-shell);
+  background-color: var(--bg-shell);
+  overscroll-behavior: none;
+}
+
+html[data-platform="android"] .app.studio-r3 {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  box-sizing: border-box;
+  padding-top: max(env(safe-area-inset-top, 0px), 34px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+  overflow: hidden;
+  background-color: var(--bg-paper);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .workspace-shell {
+  min-height: 0;
+  background-color: var(--bg-paper);
+}
+
+html[data-platform="android"] .app.studio-r3 .main-column {
+  min-width: 0;
+  background-color: var(--bg-paper);
+}
+
+/* The Android header is a phone app bar, not a draggable desktop titlebar. */
+html[data-platform="android"] .app.studio-r3 .app-header {
+  z-index: 40;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  flex-basis: 46px;
+  padding-right: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .app-header {
+  gap: 2px;
+}
+
+html[data-platform="android"] .app.studio-r3 .brand-block,
+html[data-platform="android"] .app.studio-r3 .header-drag-space {
+  touch-action: manipulation;
+}
+
+/* Phone app bar: brand + drawer toggle + command + export/theme/settings.
+   The wide desktop command field, inline titlebar tabs and native-only find/save
+   icons must not push the right-hand actions off screen. */
+html[data-platform="android"] .app.studio-r3 .header-drag-space {
+  flex: 1 1 8px;
+  min-width: 0;
+  height: 100%;
+}
+
+html[data-platform="android"][data-theme] .app.studio-r3 .command-trigger {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .command-trigger > span,
+html[data-platform="android"] .app.studio-r3 .command-trigger > kbd {
+  display: none !important;
+}
+
+html[data-platform="android"] .app.studio-r3 .header-actions {
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 2px;
+  margin-left: 0;
+  padding-right: 0;
+}
+
+html[data-platform="android"][data-theme] .app.studio-r3 .header-actions > .icon-button,
+html[data-platform="android"][data-theme] .app.studio-r3 .header-actions > .icon-button.quiet,
+html[data-platform="android"][data-theme] .app.studio-r3 .header-actions > .share-button,
+html[data-platform="android"][data-theme] .app.studio-r3 .app-header > .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 40px;
+  flex: 0 0 36px;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .header-actions > button[title^="查找"],
+html[data-platform="android"] .app.studio-r3 .header-actions > button[title^="保存"] {
+  display: none !important;
+}
+
+html[data-platform="android"] .app.studio-r3 .header-actions .share-button > span {
+  display: none !important;
+}
+
+@media (max-width: 480px) {
+  /* Documents remain open and switchable through state/sidebar; on a phone the
+     titlebar uses its 46px for reachable global actions instead of squeezed tabs. */
+  html[data-platform="android"] .app.studio-r3 .app-header > .tab-strip {
+    display: none !important;
+  }
+}
+
+html[data-platform="android"] .app.studio-r3 .focus-window-bar {
+  display: none;
+}
+
+/* ── Phone document toolbar: all three modes stay intact at 360–412px ───── */
+html[data-platform="android"] .app.studio-r3 .document-toolbar,
+html[data-platform="android"][data-theme] .app.studio-r3 .document-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  min-height: 46px;
+  max-height: 46px;
+  flex: 0 0 46px;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+html[data-platform="android"] .app.studio-r3 .mode-switch,
+html[data-platform="android"][data-theme] .app.studio-r3 .mode-switch {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 54px);
+  width: 168px;
+  min-width: 168px;
+  max-width: 168px;
+  height: 42px;
+  flex: 0 0 168px;
+  align-items: center;
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: visible;
+}
+
+html[data-platform="android"] .app.studio-r3 .mode-switch button,
+html[data-platform="android"][data-theme] .app.studio-r3 .mode-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 54px;
+  min-width: 54px;
+  max-width: 54px;
+  height: 36px;
+  min-height: 36px;
+  flex: 0 0 54px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .mode-switch button svg,
+html[data-platform="android"][data-theme] .app.studio-r3 .mode-switch button svg {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  flex: 0 0 12px;
+  opacity: 0.78;
+}
+
+html[data-platform="android"] .app.studio-r3 .document-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  font-size: 10px;
+}
+
+html[data-platform="android"] .app.studio-r3 .document-state .document-path {
+  display: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .save-state {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+html[data-platform="android"] .app.studio-r3 .readonly-badge {
+  flex: 0 0 auto;
+  padding: 1px 4px;
+  font-size: 9px;
+}
+
+html[data-platform="android"] .app.studio-r3 .document-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0;
+  min-width: 0;
+  margin-left: auto;
+}
+
+html[data-platform="android"] .app.studio-r3 .document-actions > .icon-button,
+html[data-platform="android"][data-theme] .app.studio-r3 .document-actions > .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  touch-action: manipulation;
+}
+
+/* Undo remains reachable and visibly disabled while reading; redo yields the
+   last 36px so the mode control and save state never collide at 360px. */
+html[data-platform="android"] .app.studio-r3 .document-actions > .icon-button[title^="撤销"] {
+  display: inline-flex;
+}
+
+html[data-platform="android"] .app.studio-r3 .document-actions > .icon-button[title^="重做"] {
+  display: none;
+}
+
+/* ── Sidebar drawer and touch affordances ─────────────────────────────── */
+html[data-platform="android"] .app.studio-r3 .sidebar-scrim {
+  display: none !important;
+}
+
+/* The veil is a direct child of .app (outside the flex workspace shell), so
+   WebView compositing of the paper column cannot trap its fixed layer. The
+   Android stack is explicit: header 40 < veil 55 < drawer 60. */
+html[data-platform="android"] .app.studio-r3 .android-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: auto;
+  background: rgba(20, 24, 26, 0.44);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .sidebar {
+  z-index: 60;
+  background-color: var(--bg-shell);
+  box-sizing: border-box;
+  padding-top: max(env(safe-area-inset-top, 0px), 34px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+}
+
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-ws-trigger,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-heading > .icon-button.quiet,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-compose,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-open,
+html[data-platform="android"] .app.studio-r3 .sidebar .small-action,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-refresh,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-recent-item,
+html[data-platform="android"] .app.studio-r3 .sidebar .recovery-entry,
+html[data-platform="android"] .app.studio-r3 .sidebar .open-folder-link,
+html[data-platform="android"] .app.studio-r3 .sidebar .sidebar-empty .primary-button,
+html[data-platform="android"] .app.studio-r3 .sidebar .context-menu button {
+  min-height: 40px;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .sidebar .tree-row {
+  min-height: 40px;
+  height: auto;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .sidebar .tree-more {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+
+/* ── Paper: phone margins without changing the reading type scale ─────── */
+html[data-platform="android"][data-theme] .app.studio-r3 .editor-paper .rich-editor-root .milkdown .ProseMirror {
+  width: 100%;
+  max-width: min(var(--reading-measure, 740px), 100%);
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+html[data-platform="android"] .app.studio-r3 .table-quickbar {
+  width: min(470px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+html[data-platform="android"] .app.studio-r3 .table-quickbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Safe-area spacing for floating feedback and popovers ─────────────── */
+html[data-platform="android"][data-theme] .app.studio-r3 .toast,
+html[data-platform="android"][data-theme] .app.studio-r3 .toast[data-state] {
+  bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100vw - 24px);
+}
+
+html[data-platform="android"] .app.studio-r3 .find-bar,
+html[data-platform="android"][data-theme] .app.studio-r3 .find-bar[data-state] {
+  right: 8px;
+  width: calc(100% - 16px);
+  max-width: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .popover,
+html[data-platform="android"][data-theme] .app.studio-r3 .popover {
+  max-height: calc(100dvh - 56px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+
+html[data-platform="android"] .app.studio-r3 .tab-item {
+  touch-action: manipulation;
+}
+
+/* ── Empty library welcome: one clear next action for a new phone install ─ */
+html[data-platform="android"] .app.studio-r3 .welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 28px 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  background-color: var(--bg-paper);
+}
+
+html[data-platform="android"] .app.studio-r3 .welcome .welcome-aside {
+  display: none;
+}
+
+html[data-platform="android"] .app.studio-r3 .welcome .welcome-copy {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0;
+}
+
+html[data-platform="android"] .app.studio-r3 .welcome .welcome-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+html[data-platform="android"] .app.studio-r3 .welcome .welcome-actions .primary-button {
+  width: 100%;
+  min-height: 48px;
+  height: auto;
+  padding: 10px 16px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: normal;
+  touch-action: manipulation;
+}
+
+html[data-platform="android"] .app.studio-r3 .welcome .welcome-actions .text-button {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 9px 16px;
+  justify-content: center;
+  font-size: 13px;
+  touch-action: manipulation;
+}
+
+/* ── Status line safe area; compact on a soft-keyboard-short viewport ──── */
+html[data-platform="android"] .app.studio-r3 .statusbar,
+html[data-platform="android"][data-theme] .app.studio-r3 .statusbar {
+  height: var(--h-status);
+  min-height: var(--h-status);
+  flex-basis: var(--h-status);
+  padding-bottom: 0;
+  touch-action: manipulation;
+}
+
+/* Desktop focus mode hides chrome not suited to a phone; reading mode covers study use. */
+html[data-platform="android"] .app.studio-r3 .document-actions .focus-toggle {
+  display: none !important;
+}
+
+@media (max-height: 560px) {
+  html[data-platform="android"] .app.studio-r3 .statusbar {
+    display: none !important;
+  }
+}
