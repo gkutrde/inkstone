@@ -34,7 +34,7 @@ import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/classic.css";
 import { documentAssetPath, markdownAssetPath } from "../lib/path";
 import { restoreFrontmatter, splitFrontmatter } from "../lib/frontmatter";
-import { saveImage } from "../lib/api";
+import { saveImage, openExternalUrl } from "../lib/api";
 import { inkstoneImageBlockSchema, syncImageAltText } from "../lib/imageBlockSchema";
 import { definitionSchema, imageReferenceSchema, installReferencePreservingRemark, linkReferenceSchema, syncReferenceDocument } from "../lib/referenceSchema";
 import { createMarkdownSnapshotCache } from "../lib/markdownSnapshot";
@@ -101,6 +101,8 @@ interface RichEditorProps {
   onDocChanged?: (docSize: number, sampleText?: string) => void;
   onReady?: () => void;
   onUseSource?: () => void;
+  /** Read-only mode: keeps rich rendering and text selection, blocks all edits. */
+  readOnly?: boolean;
 }
 
 async function fileToDataUrl(file: File): Promise<string> {
@@ -145,12 +147,13 @@ function findTextMatches(view: EditorView, query: string): TextMatch[] {
 }
 
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
-  { initialMarkdown, workspace, documentPath, onChange, onDocChanged, onReady, onUseSource },
+  { initialMarkdown, workspace, documentPath, onChange, onDocChanged, onReady, onUseSource, readOnly = false },
   ref
 ) {
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<CrepeBuilder | null>(null);
   const readyRef = useRef(false);
+  const readOnlyRef = useRef(readOnly);
   const userInteractedRef = useRef(false);
   const composingRef = useRef(false);
   // Set on every doc-changing transaction, cleared only by a successful
@@ -186,11 +189,23 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     sinceModeSwitch("mode_switch_chunk_ready");
   }, []);
 
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+    const crepe = crepeRef.current;
+    if (!crepe) return;
+    crepe.setReadonly(readOnly);
+    if (readOnly) {
+      setTableBar(null);
+      setTableHint(null);
+    }
+  }, [readOnly]);
+
   onChangeRef.current = onChange;
   onDocChangedRef.current = onDocChanged;
   onReadyRef.current = onReady;
   workspaceRef.current = workspace;
   documentPathRef.current = documentPath;
+  readOnlyRef.current = readOnly;
 
   useImperativeHandle(ref, () => ({
     getHtml: () => {
@@ -228,7 +243,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     },
     undo: () => {
       const view = liveViewRef.current;
-      if (!view) return false;
+      if (!view || readOnlyRef.current) return false;
       userInteractedRef.current = true;
       const applied = historyUndo(view.state, view.dispatch);
       if (applied) refreshTableBarRef.current();
@@ -237,7 +252,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     },
     redo: () => {
       const view = liveViewRef.current;
-      if (!view) return false;
+      if (!view || readOnlyRef.current) return false;
       userInteractedRef.current = true;
       const applied = historyRedo(view.state, view.dispatch);
       if (applied) refreshTableBarRef.current();
@@ -250,7 +265,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     },
     replaceAllVisible: (query: string, replacement: string) => {
       const view = liveViewRef.current;
-      if (!view || !query || composingRef.current) return 0;
+      if (!view || readOnlyRef.current || !query || composingRef.current) return 0;
       const matches = findTextMatches(view, query);
       if (!matches.length) return 0;
       const tr = view.state.tr;
@@ -264,7 +279,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     },
     replaceCurrentVisible: (query: string, replacement: string) => {
       const view = liveViewRef.current;
-      if (!view || !query || composingRef.current) return false;
+      if (!view || readOnlyRef.current || !query || composingRef.current) return false;
       const matches = findTextMatches(view, query);
       if (!matches.length) return false;
       const selection = view.state.selection;
@@ -542,6 +557,19 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     };
 
     const onTableKeyDown = (event: KeyboardEvent) => {
+      if (readOnlyRef.current) {
+        // Block ProseMirror history keymaps in capture phase; selection, copy,
+        // find and Ctrl+Alt+R must keep working in reading mode.
+        const mod = event.ctrlKey || event.metaKey;
+        if (mod && !event.altKey) {
+          const key = event.key.toLowerCase();
+          if (key === "z" || key === "y") {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }
+        return;
+      }
       if (!liveView || !readyRef.current) return;
       const isMenuKey = (event.key === "F10" && event.shiftKey) || event.key === "ContextMenu";
       if (isMenuKey) {
@@ -568,6 +596,33 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     };
     const viewport = root.closest(".editor-viewport");
     root.addEventListener("keydown", onTableKeyDown, true);
+    // Prevent DOM-level input, paste and file/image drop before Crepe/PM handlers run.
+    const blockReadOnlyDomEdit = (event: Event) => {
+      if (!readOnlyRef.current || !event.cancelable) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    root.addEventListener("beforeinput", blockReadOnlyDomEdit, true);
+    root.addEventListener("paste", blockReadOnlyDomEdit, true);
+    root.addEventListener("drop", blockReadOnlyDomEdit, true);
+    root.addEventListener("dragover", blockReadOnlyDomEdit, true);
+    // With contenteditable=false, ProseMirror no longer blocks native anchor
+    // navigation; never let a link click replace the app's own webview page.
+    const onReadOnlyLinkClick = (event: MouseEvent) => {
+      if (!readOnlyRef.current) return;
+      const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!anchor) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rawHref = (anchor.getAttribute("href") || "").trim();
+      if (!/^https?:\/\//i.test(rawHref)) return;
+      void openExternalUrl(rawHref).then((opened) => {
+        if (!opened && !("__TAURI_INTERNALS__" in window)) {
+          window.open(rawHref, "_blank", "noopener,noreferrer");
+        }
+      });
+    };
+    root.addEventListener("click", onReadOnlyLinkClick, true);
     document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
     viewport?.addEventListener("scroll", scheduleTableBar, { passive: true });
@@ -591,12 +646,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     });
 
     crepeRef.current = crepe;
+    crepe.setReadonly(readOnlyRef.current);
     crepe
       .create()
       .then(() => {
         if (disposed) return;
         crepe.editor.action((ctx) => enforceDoubleTildeInputRule(ctx));
         attachProbes(crepe);
+        crepe.setReadonly(readOnlyRef.current);
         readyRef.current = true;
         imageAltObserver = new MutationObserver((mutations) => {
           const imageChanged = mutations.some((mutation) =>
@@ -634,6 +691,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       root.removeEventListener("compositionstart", onCompositionStart, true);
       root.removeEventListener("compositionend", onCompositionEnd, true);
       root.removeEventListener("keydown", onTableKeyDown, true);
+      root.removeEventListener("beforeinput", blockReadOnlyDomEdit, true);
+      root.removeEventListener("paste", blockReadOnlyDomEdit, true);
+      root.removeEventListener("drop", blockReadOnlyDomEdit, true);
+      root.removeEventListener("dragover", blockReadOnlyDomEdit, true);
+      root.removeEventListener("click", onReadOnlyLinkClick, true);
       document.removeEventListener("selectionchange", onSelectionChange);
       document.removeEventListener("pointerdown", onDocumentPointerDown, true);
       viewport?.removeEventListener("scroll", scheduleTableBar);
@@ -657,7 +719,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const applyTableDirection = (direction: TableInsertDirection) => {
     const editor = crepeRef.current;
-    if (!editor) return;
+    if (!editor || readOnlyRef.current) return;
     const view = editor.editor.action((ctx) => ctx.get(editorViewCtx));
     insertTableDirection(view, direction);
     refreshTableBarRef.current();
@@ -665,7 +727,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const applyTableDelete = (target: TableDeleteTarget) => {
     const editor = crepeRef.current;
-    if (!editor) return;
+    if (!editor || readOnlyRef.current) return;
     const view = editor.editor.action((ctx) => ctx.get(editorViewCtx));
     deleteTableTarget(view, target);
     refreshTableBarRef.current();
@@ -673,7 +735,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   const applyTableAlignment = (alignment: TableAlignment) => {
     const editor = crepeRef.current;
-    if (!editor) return;
+    if (!editor || readOnlyRef.current) return;
     const view = editor.editor.action((ctx) => ctx.get(editorViewCtx));
     setTableColumnAlignment(view, alignment);
     refreshTableBarRef.current();
@@ -689,20 +751,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   };
 
   return (
-    <div className="rich-editor-shell">
+    <div className={"rich-editor-shell" + (readOnly ? " is-readonly" : "")}>
       {frontmatterKind && (
         <div className="frontmatter-note" role="note">
           <span>{frontmatterKind} 前言已原样保留，富文本模式不会改写元数据。</span>
-          {onUseSource && <button type="button" onClick={onUseSource}>在源码中编辑</button>}
+          {onUseSource && <button type="button" onClick={onUseSource}>{readOnly ? "在源码中查看" : "在源码中编辑"}</button>}
         </div>
       )}
       <div ref={rootRef} className="rich-editor-root" />
-      {tableHint && (
+      {tableHint && !readOnly && (
         <div className="table-input-hint" role="status" aria-live="polite">
           {tableHint}
         </div>
       )}
-      {tableBar && (
+      {tableBar && !readOnly && (
         <div
           ref={tableBarRef}
           className="table-quickbar"

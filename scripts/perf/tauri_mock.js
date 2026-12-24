@@ -392,6 +392,11 @@
         return searchWorkspace(payload);
       case "take_pending_open":
         return { paths: [], errors: [] };
+      case "plugin:opener|open_url": {
+        if (!Array.isArray(window.__PERF_OPENED_URLS)) window.__PERF_OPENED_URLS = [];
+        window.__PERF_OPENED_URLS.push(payload.url || "");
+        return undefined;
+      }
       case "plugin:event|listen":
         return 1;
       case "plugin:event|unlisten":

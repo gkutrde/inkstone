@@ -2013,3 +2013,42 @@ html[data-theme][data-theme] .app .rich-editor-shell .editor-error-content {
     line-height: 1.75;
   }
 }
+
+/* ── 阅读模式（只读）：网页式选择与指针反馈，隐藏一切编辑悬浮件 ──────────────── */
+.rich-editor-shell.is-readonly .ProseMirror,
+.rich-editor-shell.is-readonly .ProseMirror .milkdown-code-block .cm-content {
+  cursor: text !important;
+  caret-color: transparent !important;
+}
+
+.rich-editor-shell.is-readonly .ProseMirror a[href],
+.rich-editor-shell.is-readonly .milkdown-link-preview a[href] {
+  cursor: pointer;
+}
+
+html[data-theme][data-theme] .rich-editor-shell.is-readonly .ProseMirror ::selection {
+  background: color-mix(in srgb, var(--r4e-accent) 26%, transparent);
+}
+
+.rich-editor-shell.is-readonly :is(
+  .milkdown-toolbar,
+  .milkdown-block-handle,
+  .milkdown-link-edit,
+  .milkdown-link-preview .link-edit-button,
+  .milkdown-link-preview .link-remove-button,
+  .milkdown-table-block .handle,
+  .milkdown-table-block .add-button,
+  .milkdown-table-block .button-group,
+  .table-quickbar,
+  .table-input-hint
+) {
+  display: none !important;
+}
+
+.rich-editor-shell.is-readonly .ProseMirror-selectednode {
+  outline: none;
+}
+
+.editor-viewport:focus {
+  outline: none;
+}

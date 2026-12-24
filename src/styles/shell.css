@@ -234,7 +234,7 @@ html[data-desktop-frame="true"] .app.studio-r3 .document-toolbar,
 [data-theme] .app.studio-r3 .mode-switch {
   position: relative;
   display: inline-grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   height: 27px;
   padding: 2px;
   gap: 0;
@@ -251,7 +251,7 @@ html[data-desktop-frame="true"] .app.studio-r3 .document-toolbar,
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc(50% - 2px);
+  width: calc((100% - 4px) / 3);
   border-radius: 5px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-inset);
@@ -259,6 +259,7 @@ html[data-desktop-frame="true"] .app.studio-r3 .document-toolbar,
   transition: transform var(--dur-med) var(--ease-out);
 }
 .app.studio-r3 .mode-switch[data-mode="source"]::before { transform: translateX(100%); }
+.app.studio-r3 .mode-switch[data-mode="read"]::before { transform: translateX(200%); }
 .app.studio-r3 .mode-switch button {
   position: relative;
   z-index: 1;
@@ -282,6 +283,7 @@ html[data-desktop-frame="true"] .app.studio-r3 .document-toolbar,
 .app.studio-r3 .mode-switch button.is-active { background: transparent; color: var(--text-primary); font-weight: 600; box-shadow: none; }
 .app.studio-r3 .mode-switch button svg { width: 12px; height: 12px; opacity: 0.78; }
 .app.studio-r3 .document-state { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 11px; color: var(--text-tertiary); }
+.app.studio-r3 .document-actions .icon-button:disabled { opacity: 0.4; cursor: default; }
 .app.studio-r3 .save-state { display: inline-flex; align-items: center; gap: 5px; color: var(--text-tertiary); white-space: nowrap; }
 .app.studio-r3 .save-state::before { content: ""; width: 5px; height: 5px; border-radius: 50%; flex: 0 0 5px; background: var(--success); }
 .app.studio-r3 .save-state.is-dirty { color: var(--seal); }

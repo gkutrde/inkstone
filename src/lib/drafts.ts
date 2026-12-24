@@ -94,8 +94,14 @@ let desktopQueue: Promise<boolean> = Promise.resolve(true);
 let desktopRecoveryLoaded = false;
 const lastPersisted = new Map<string, string>();
 
+function persistedRecoveryMode(mode: Tab["mode"]): "rich" | "source" {
+  // Rust recovery accepts only rich/source and older builds skip unknown modes;
+  // recovered unsaved notes reopen editable rather than failing the whole batch.
+  return mode === "source" ? "source" : "rich";
+}
+
 function signatureOf(tab: Tab): string {
-  return tab.mode + "\u0000" + tab.name + "\u0000" + tab.content;
+  return persistedRecoveryMode(tab.mode) + "\u0000" + tab.name + "\u0000" + tab.content;
 }
 
 async function writeDesktopSnapshots(tabs: Tab[]): Promise<boolean> {
@@ -112,7 +118,7 @@ async function writeDesktopSnapshots(tabs: Tab[]): Promise<boolean> {
           tabId: draft.id,
           name: draft.name || "未命名",
           content: draft.content,
-          mode: draft.mode,
+          mode: persistedRecoveryMode(draft.mode),
           sourcePath: null
         }
       });

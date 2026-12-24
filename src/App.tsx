@@ -14,6 +14,7 @@ import {
   BookOpen,
   ChevronRight,
   Download,
+  Eye,
   FileCode2,
   FilePlus2,
   FileText,
@@ -373,7 +374,7 @@ export default function App() {
   const matchCount = useMemo(
     () => {
       if (!findOpen || !activeTab) return 0;
-      if (activeTab.mode === "rich" && richReadyRef.current) {
+      if (activeTab.mode !== "source" && richReadyRef.current) {
         return richRef.current?.countMatches(findQuery) ?? 0;
       }
       return timeSync("match_count", () => countCaseInsensitiveMatches(deferredContent, findQuery));
@@ -382,7 +383,7 @@ export default function App() {
   );
 
   const isTabDirty = (tab: Tab): boolean => {
-    const livePending = tab.id === activeIdRef.current && (tab.mode === "rich"
+    const livePending = tab.id === activeIdRef.current && (tab.mode !== "source"
       ? richRef.current?.hasPendingChanges()
       : sourceRef.current?.hasPendingChanges());
     return isDirty(tab) || Boolean(livePending) ||
@@ -412,7 +413,7 @@ export default function App() {
     if (!tab || tab.id !== activeIdRef.current) return null;
     const markdown = timeSync(
       reason === "flush" ? "markdown_flush" : "markdown_snapshot",
-      () => tab.mode === "rich"
+      () => tab.mode !== "source"
         ? richRef.current?.getMarkdown(reason === "flush") ?? null
         : sourceRef.current?.getMarkdown() ?? null
     );
@@ -426,7 +427,7 @@ export default function App() {
     cancelTask("content:" + tab.id);
     // Unchanged since the last snapshot: reuse it instead of paying the full
     // serialization again (saves ~400 ms per redundant flush on 1 MB docs).
-    const hasPendingChanges = tab.mode === "rich"
+    const hasPendingChanges = tab.mode !== "source"
       ? richRef.current?.hasPendingChanges()
       : sourceRef.current?.hasPendingChanges();
     if (tab.id === activeIdRef.current && contentSnapshotRef.current !== null && hasPendingChanges === false) {
@@ -594,8 +595,8 @@ export default function App() {
     if (existing) {
       activateTab(existing.id);
       window.requestAnimationFrame(() => {
-        if (existing.mode === "rich") richRef.current?.focus();
-        else sourceRef.current?.focus();
+        if (existing.mode === "source") sourceRef.current?.focus();
+        else richRef.current?.focus();
       });
       return;
     }
@@ -1010,8 +1011,11 @@ export default function App() {
     captureScrollContext();
     // A-mode switch: flush, then let the other editor mount from this snapshot.
     const markdown = flushTabContent(activeTab);
+    const crossesSourceBoundary = activeTab?.mode === "source" || mode === "source";
     if (mode === "source") void loadSourceEditor().catch(() => undefined);
-    focusOnReadyRef.current = true;
+    // rich <-> read shares one mounted RichEditor, so handleRichReady will not
+    // fire again; only arm focus-on-ready when a fresh editor actually mounts.
+    focusOnReadyRef.current = crossesSourceBoundary;
     setTabs((current) =>
       current.map((tab) =>
         tab.id === activeId
@@ -1019,10 +1023,19 @@ export default function App() {
           : tab
       )
     );
+    if (!crossesSourceBoundary) {
+      window.requestAnimationFrame(() => {
+        if (mode === "read") {
+          document.querySelector<HTMLElement>(".editor-viewport")?.focus({ preventScroll: true });
+        } else {
+          richRef.current?.focus();
+        }
+      });
+    }
   };
 
   const applyHistory = (action: "undo" | "redo") => {
-    if (!activeTab) return;
+    if (!activeTab || activeTab.mode === "read") return;
     const editor = activeTab.mode === "rich" ? richRef.current : sourceRef.current;
     editor?.[action]();
   };
@@ -1233,7 +1246,7 @@ export default function App() {
     }
     return document.querySelector<HTMLElement>(".editor-viewport");
   };
-  const scrollKey = (id: string | null, mode: EditorMode | undefined) => (id ?? "null") + ":" + (mode ?? "rich");
+  const scrollKey = (id: string | null, mode: EditorMode | undefined) => (id ?? "null") + ":" + (mode === "source" ? "source" : "rich");
   const captureScrollContext = () => {
     const scroller = findScrollable();
     if (!scroller || !activeIdRef.current) return;
@@ -1325,9 +1338,9 @@ export default function App() {
 
   const printDocument = () => {
     if (!activeTab) return;
-    if (activeTab.mode !== "rich" || !richReadyRef.current) {
+    if (activeTab.mode === "source" || !richReadyRef.current) {
       pendingPrintRef.current = true;
-      if (activeTab.mode !== "rich") setMode("rich");
+      if (activeTab.mode === "source") setMode("rich");
       showToast("正在准备排版，完成后打开打印窗口…", "info");
       return;
     }
@@ -1348,6 +1361,10 @@ export default function App() {
 
   const replaceAll = () => {
     if (!activeTab || !findQuery) return;
+    if (activeTab.mode === "read") {
+      showToast("阅读模式下不可替换，请先切换回编辑模式。", "info");
+      return;
+    }
     if (activeTab.mode === "rich") {
       const count = richRef.current?.replaceAllVisible(findQuery, replacement) ?? 0;
       if (count === 0) {
@@ -1378,6 +1395,10 @@ export default function App() {
 
   const replaceCurrent = () => {
     if (!activeTab || !findQuery) return;
+    if (activeTab.mode === "read") {
+      showToast("阅读模式下不可替换，请先切换回编辑模式。", "info");
+      return;
+    }
     const applied = activeTab.mode === "rich"
       ? richRef.current?.replaceCurrentVisible(findQuery, replacement)
       : sourceRef.current?.replaceCurrent(findQuery, replacement);
@@ -1743,6 +1764,8 @@ export default function App() {
     find: () => undefined as void,
     print: () => undefined as void,
     mode: () => undefined as void,
+    read: () => undefined as void,
+    exitRead: () => undefined as void,
     palette: () => undefined as void,
     focus: () => undefined as void,
     shortcuts: () => undefined as void,
@@ -1761,6 +1784,8 @@ export default function App() {
     find: openFind,
     print: printDocument,
     mode: () => { if (activeTab) setMode(activeTab.mode === "rich" ? "source" : "rich"); },
+    read: () => { if (activeTab) setMode(activeTab.mode === "read" ? "rich" : "read"); },
+    exitRead: () => { if (activeTab?.mode === "read") setMode("rich"); },
     palette: openCommandCenter,
     focus: toggleFocusMode,
     shortcuts: openShortcutHelp,
@@ -1781,7 +1806,17 @@ export default function App() {
         else commandRef.current.nextTab();
         return;
       }
+      if (modifier && event.altKey && !event.shiftKey && event.code === "KeyR") {
+        event.preventDefault();
+        commandRef.current.read();
+        return;
+      }
       if (!modifier) {
+        if (event.key === "Escape" && !event.defaultPrevented && activeTab?.mode === "read" && !findOpen) {
+          event.preventDefault();
+          commandRef.current.exitRead();
+          return;
+        }
         if (event.key === "F1") {
           event.preventDefault();
           commandRef.current.shortcuts();
@@ -1841,7 +1876,7 @@ export default function App() {
       window.removeEventListener("keydown", onModeShortcutCapture, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [commandOpen, shortcutsOpen, prompt, settingsOpen, exportOpen]);
+  }, [commandOpen, shortcutsOpen, prompt, settingsOpen, exportOpen, activeTab?.mode, findOpen]);
 
   useEffect(() => {
     if (!settingsOpen && !exportOpen) return;
@@ -1972,6 +2007,16 @@ export default function App() {
         keywords: "source rich wysiwyg markdown 源码 编辑 模式",
         icon: activeTab.mode === "rich" ? <FileCode2 size={16} /> : <BookOpen size={16} />,
         run: () => commandRef.current.mode()
+      },
+      {
+        id: "toggle-reading-mode",
+        label: activeTab.mode === "read" ? "退出阅读模式" : "进入阅读模式",
+        description: "像网页一样选择、复制和查找，但不能修改文稿",
+        section: "视图",
+        shortcut: "Ctrl Alt R",
+        keywords: "read reading preview readonly 阅读 只读 预览 复习 选择",
+        icon: <Eye size={16} />,
+        run: () => commandRef.current.read()
       },
       {
         id: "toggle-focus",
@@ -2452,6 +2497,14 @@ export default function App() {
                   >
                     <FileCode2 size={14} /> 源码
                   </button>
+                  <button
+                    className={activeTab.mode === "read" ? "is-active" : ""}
+                    aria-pressed={activeTab.mode === "read"}
+                    onClick={() => setMode("read")}
+                    title="阅读模式：像网页一样选择复制、不可修改（Ctrl+Alt+R，Esc 返回编辑）"
+                  >
+                    <Eye size={14} /> 阅读
+                  </button>
                 </div>
                 {workspace && workspaceReadOnly && (
                   <span className="readonly-badge" title="当前工作区不可写，保存会失败">只读</span>
@@ -2472,6 +2525,7 @@ export default function App() {
                     title="撤销 (Ctrl+Z)"
                     aria-label="撤销"
                     aria-keyshortcuts="Control+Z"
+                    disabled={activeTab.mode === "read"}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => applyHistory("undo")}
                   >
@@ -2483,6 +2537,7 @@ export default function App() {
                     title="重做 (Ctrl+Shift+Z / Ctrl+Y)"
                     aria-label="重做"
                     aria-keyshortcuts="Control+Shift+Z Control+Y"
+                    disabled={activeTab.mode === "read"}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => applyHistory("redo")}
                   >
@@ -2539,13 +2594,24 @@ export default function App() {
                   onReplaceCurrent={replaceCurrent}
                   onReplaceAll={replaceAll}
                   onClose={closeFind}
+                  readOnly={activeTab.mode === "read"}
                 />
               )}
 
-              <div className="editor-viewport" style={editorStyle}>
+              <div className="editor-viewport" style={editorStyle} tabIndex={-1}>
                 <div className="editor-paper">
                   <Suspense fallback={activeTab.mode === "source" ? <SourceEditorLoading /> : <div className="editor-loading"><span className="loading-spinner" />正在准备编辑器…</div>}>
-                    {activeTab.mode === "rich" ? (
+                    {activeTab.mode === "source" ? (
+                      <SourceEditor
+                        key={activeTab.id + "-source-" + editorEpoch}
+                        ref={sourceRef}
+                        initialMarkdown={activeTab.content}
+                        theme={settings.theme}
+                        fontSize={settings.fontSize}
+                        onDocChanged={(size, sample) => handleDocChanged(size, sample, editorEpoch)}
+                        onReady={handleSourceReady}
+                      />
+                    ) : (
                       <RichEditor
                         key={activeTab.id + "-rich-" + editorEpoch}
                         ref={richRef}
@@ -2556,16 +2622,7 @@ export default function App() {
                         onDocChanged={(size, sample) => handleDocChanged(size, sample, editorEpoch)}
                         onReady={handleRichReady}
                         onUseSource={() => setMode("source")}
-                      />
-                    ) : (
-                      <SourceEditor
-                        key={activeTab.id + "-source-" + editorEpoch}
-                        ref={sourceRef}
-                        initialMarkdown={activeTab.content}
-                        theme={settings.theme}
-                        fontSize={settings.fontSize}
-                        onDocChanged={(size, sample) => handleDocChanged(size, sample, editorEpoch)}
-                        onReady={handleSourceReady}
+                        readOnly={activeTab.mode === "read"}
                       />
                     )}
                   </Suspense>
@@ -2577,7 +2634,7 @@ export default function App() {
                 <span title="可见字符，不含 Markdown 标记与空白">{stats.characters.toLocaleString()} 字符</span>
                 <span>{stats.minutes} 分钟阅读</span>
                 <span className="statusbar-spacer" />
-                <span>{activeTab.mode === "rich" ? "所见即所得" : "Markdown 源码"}</span>
+                <span>{activeTab.mode === "source" ? "Markdown 源码" : activeTab.mode === "read" ? "阅读模式（只读）" : "所见即所得"}</span>
                 <span>{themeName(settings.theme)}</span>
               </footer>
             </>
