@@ -15,6 +15,7 @@ interface FindBarProps {
   onReplaceCurrent: () => void;
   onReplaceAll: () => void;
   onClose: () => void;
+  readOnly?: boolean;
 }
 
 export default function FindBar({
@@ -28,7 +29,8 @@ export default function FindBar({
   onPrevious,
   onReplaceCurrent,
   onReplaceAll,
-  onClose
+  onClose,
+  readOnly = false
 }: FindBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { closing, requestClose } = useAnimatedClose(onClose, 170);
@@ -39,7 +41,7 @@ export default function FindBar({
   }, [focusSignal]);
 
   return (
-    <div className="find-bar" data-state={closing ? "closing" : "open"} role="dialog" aria-label="查找和替换">
+    <div className="find-bar" data-state={closing ? "closing" : "open"} data-readonly={readOnly ? "true" : "false"} role="dialog" aria-label="查找和替换">
       <div className="find-row">
         <input
           ref={inputRef}
@@ -72,32 +74,34 @@ export default function FindBar({
           <X size={15} />
         </button>
       </div>
-      <div className="find-row replace-row">
-        <input
-          value={replacement}
-          placeholder="替换为"
-          aria-label="替换为"
-          onChange={(event) => onReplacementChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (isImeKeyEvent(event)) return;
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              requestClose();
-            }
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              onReplaceAll();
-            }
-          }}
-        />
-        <button type="button" className="text-button compact" onClick={onReplaceCurrent} disabled={!query}>
-          <Replace size={14} /> 替换
-        </button>
-        <button type="button" className="text-button compact" onClick={onReplaceAll} disabled={!query}>
-          <Replace size={14} /> 全部替换
-        </button>
-      </div>
+      {!readOnly && (
+        <div className="find-row replace-row">
+          <input
+            value={replacement}
+            placeholder="替换为"
+            aria-label="替换为"
+            onChange={(event) => onReplacementChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (isImeKeyEvent(event)) return;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                requestClose();
+              }
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                onReplaceAll();
+              }
+            }}
+          />
+          <button type="button" className="text-button compact" onClick={onReplaceCurrent} disabled={!query}>
+            <Replace size={14} /> 替换
+          </button>
+          <button type="button" className="text-button compact" onClick={onReplaceAll} disabled={!query}>
+            <Replace size={14} /> 全部替换
+          </button>
+        </div>
+      )}
     </div>
   );
 }

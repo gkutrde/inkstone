@@ -1,5 +1,5 @@
 {
-  "passed": 82,
+  "passed": 83,
   "failed": 0,
   "checks": [
     {
@@ -92,6 +92,10 @@
     },
     {
       "name": "symbol ExternalLink",
+      "passed": true
+    },
+    {
+      "name": "symbol Eye",
       "passed": true
     },
     {

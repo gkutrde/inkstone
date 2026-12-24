@@ -36,7 +36,7 @@ export interface TextDocument {
   contentHash?: string;
 }
 
-export type EditorMode = "rich" | "source";
+export type EditorMode = "rich" | "read" | "source";
 export type ThemeName = "paper" | "sepia" | "night";
 
 export interface Tab {

@@ -1,6 +1,6 @@
 [package]
 name = "inkstone"
-version = "0.3.1"
+version = "0.4.0"
 description = "A focused Markdown writing studio"
 authors = ["Inkstone"]
 license = "MIT"

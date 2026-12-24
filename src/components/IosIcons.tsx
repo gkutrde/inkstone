@@ -125,6 +125,8 @@ export const ExternalLink = createIcon("ExternalLink", [
   "M14.5 3.5h6v6",
 ]);
 
+export const Eye = createIcon("Eye", ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12", "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"]);
+
 export const FileCode2 = createIcon("FileCode2", [
   "M6.8 3H14L19 8V19.2A1.8 1.8 0 0 1 17.2 21H6.8A1.8 1.8 0 0 1 5 19.2V4.8A1.8 1.8 0 0 1 6.8 3Z",
   "M14 3v5h5",

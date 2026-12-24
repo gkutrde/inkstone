@@ -126,6 +126,16 @@ export async function openDefaultAppsSettings(): Promise<void> {
   await openUrl("ms-settings:defaultapps");
 }
 
+/** Open an http(s) URL in the system browser; returns false if the opener is unavailable. */
+export async function openExternalUrl(url: string): Promise<boolean> {
+  try {
+    await openUrl(url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function workspaceWritable(path: string): Promise<boolean> {
   return invoke("workspace_writable", { path });
 }

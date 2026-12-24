@@ -21,6 +21,7 @@ const groups = [
       ["Ctrl S", "保存文稿"],
       ["Ctrl Shift S", "另存为"],
       ["Ctrl E / Ctrl /", "切换编辑与源码"],
+      ["Ctrl Alt R", "切换阅读模式（Esc 返回编辑）"],
       ["Ctrl Shift D", "切换专注写作"],
       ["F3", "下一个匹配"]
     ]
