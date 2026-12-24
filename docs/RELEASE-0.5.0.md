@@ -56,7 +56,7 @@ Markdown 文件格式、界面设置和恢复仓草稿格式与 v0.4.0 保持兼
 | `npm run test:android-ui`（`scripts/android-mobile-e2e.py`） | **65 / 65 通过**（412×915 与 360×780 模拟、coarse pointer 触控命中、SAF 导入/导出参数断言、无打印项、无 pageerror） |
 | Windows 浏览器回归 | `reading-mode-e2e.py` **30 / 30**；综合审查、替换回归、编辑回归、数据安全回归全部 exit 0 |
 | Android 14（API 34，WebView 113）模拟器 + 正式签名 release APK | 安装与同密钥 `install -r` 覆盖升级（私有库文件保留）通过；真实系统 `DocumentsUI` SAF 导入正文完整、同名生成 `(2)` 防覆盖；阅读态注入按键文本零改动；系统 `CREATE_DOCUMENT` 保存到 Download 后 `adb pull` 拉回校验 192 字节含中英文标记完全无损；遮罩点按收起抽屉、点已打开树行收抽屉、返回键退出回系统桌面均通过；安全区修复后无重叠 |
-| `scripts/focus-mode-scroll-e2e.py` | 合并最新 `main` 后在合并结果上实测通过（见合并后运行记录） |
+| `scripts/focus-mode-scroll-e2e.py`（合并 `origin/main` 后在分支合并提交上执行） | **56 / 56 通过**（含阅读键 Home 滚到顶、退出专注恢复界面、滚轮交互与无 pageerror） |
 | Windows NSIS 安装包与便携版 PE 版本号 | `0.5.0`（在干净合并提交上重新构建并写入 `BUILD-INFO.json` / `verification.json`） |
 
 ## 7. 已知边界（未覆盖项如实披露）
